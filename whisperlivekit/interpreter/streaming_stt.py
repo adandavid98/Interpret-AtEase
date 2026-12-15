@@ -1,0 +1,661 @@
+"""Real-time word-by-word bilingual EN <-> ES streaming STT using sherpa-onnx Zipformer2."""
+
+from __future__ import annotations
+
+import logging
+import os
+import re
+import threading
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+import numpy as np
+
+from whisperlivekit.interpreter.engines import InterpreterResult, LocalInterpreterEngine, _guess_en_or_es
+from whisperlivekit.interpreter.medications import repair_medication_stt
+from whisperlivekit.interpreter.model_pack import ensure_model_pack, find_local_zipformer_dir
+
+os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+
+logger = logging.getLogger(__name__)
+
+ZIPFORMER_EN_REPO = "csukuangfj/sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06"
+ZIPFORMER_ES_REPO = "csukuangfj/sherpa-onnx-streaming-zipformer-es-kroko-2025-08-06"
+
+_EN_MODEL_FILES = (
+    "encoder.onnx",
+    "decoder.onnx",
+    "joiner.onnx",
+    "tokens.txt",
+)
+_ES_MODEL_FILES = (
+    "encoder.onnx",
+    "decoder.onnx",
+    "joiner.onnx",
+    "tokens.txt",
+)
+
+TARGET_SAMPLE_RATE = 16000
+_MIN_LOCK_SAMPLES = 12000   # 0.75 s
+_MAX_DUAL_SAMPLES = 24000   # 1.50 s
+_PARTIAL_EMIT_INTERVAL_S = 0.06
+_PARTIAL_TRANS_INTERVAL_S = 0.22
+
+_EN_LEXICON = frozenset({
+    "the", "and", "that", "have", "for", "not", "with", "you", "this", "but",
+    "his", "from", "they", "say", "her", "she", "will", "one", "all", "would",
+    "there", "their", "what", "out", "about", "who", "get", "which", "when", "make",
+    "can", "like", "time", "just", "know", "take", "into", "year", "your", "good",
+    "some", "could", "them", "see", "other", "than", "then", "now", "look", "only",
+    "come", "over", "think", "also", "back", "after", "use", "two", "how", "our",
+    "work", "first", "well", "way", "even", "new", "want", "because", "any", "these",
+    "give", "day", "most", "please", "thank", "thanks", "hello", "yes", "doctor",
+    "pain", "breath", "chest", "medication", "medicine", "appointment", "insurance",
+    "blood", "pressure", "symptoms", "allergic", "taking", "need", "help", "feeling",
+    "are", "was", "were", "has", "had", "been", "does", "did", "today", "here",
+})
+
+_ES_LEXICON = frozenset({
+    "que", "los", "las", "una", "uno", "para", "con", "por", "como", "pero",
+    "sus", "les", "del", "esta", "este", "esto", "ese", "esa", "eso", "muy",
+    "mas", "sin", "sobre", "entre", "hasta", "desde", "todo", "toda", "todos", "todas",
+    "bien", "aqui", "ahora", "donde", "cuando", "quien", "cual", "porque", "hola",
+    "gracias", "buenos", "buenas", "tardes", "noches", "dias", "favor", "tengo", "tiene",
+    "estoy", "esta", "estan", "puedo", "puede", "pueden", "quiero", "quiere", "necesito",
+    "necesita", "siento", "siente", "dolor", "pecho", "aire", "falta", "cabeza", "espalda",
+    "pastillas", "medicamento", "medicina", "receta", "cita", "medico", "doctora", "seguro",
+    "presion", "sangre", "mareos", "fiebre", "garganta", "estomago", "alergia", "alergico",
+    "favor", "senor", "senora", "usted", "ustedes", "nosotros", "ellos", "ellas", "mi", "tu",
+    "su", "hay", "fue", "era", "son", "ser", "hacer", "decir", "tomar", "llamar",
+})
+
+_ES_ACCENTS_RE = re.compile(r"[áéíóúüñ¿¡]", re.I)
+_EN_CONTRACT_RE = re.compile(r"\b[a-z]+(?:'t|'s|'re|'ve|'ll|'m|'d)\b", re.I)
+
+
+def _strip_accents(text: str) -> str:
+    return (
+        text.lower()
+        .replace("á", "a")
+        .replace("é", "e")
+        .replace("í", "i")
+        .replace("ó", "o")
+        .replace("ú", "u")
+        .replace("ü", "u")
+        .replace("ñ", "n")
+    )
+
+
+def _score_english_hypothesis(text: str) -> int:
+    if not text:
+        return -5
+    lower = text.lower()
+    words = re.findall(r"[a-z]+", lower)
+    if not words:
+        return -5
+    en_hits = sum(1 for w in words if w in _EN_LEXICON)
+    es_hits = sum(1 for w in words if w in _ES_LEXICON and w not in _EN_LEXICON)
+    contractions = len(_EN_CONTRACT_RE.findall(lower))
+    accents = len(_ES_ACCENTS_RE.findall(lower))
+    return (en_hits * 2) + contractions - (es_hits * 2) - (accents * 3) + min(len(words), 4)
+
+
+def _score_spanish_hypothesis(text: str) -> int:
+    if not text:
+        return -5
+    accents = len(_ES_ACCENTS_RE.findall(text))
+    words = re.findall(r"[a-z]+", _strip_accents(text))
+    if not words:
+        return -5
+    es_hits = sum(1 for w in words if w in _ES_LEXICON)
+    en_hits = sum(1 for w in words if w in _EN_LEXICON and w not in _ES_LEXICON)
+    morph = sum(
+        1
+        for w in words
+        if len(w) >= 5 and w.endswith(("cion", "siones", "mente", "ando", "iendo", "ar", "er", "ir"))
+    )
+    return (es_hits * 2) + (accents * 3) + morph - (en_hits * 2) + min(len(words), 4)
+
+
+def choose_bilingual_language(en_text: str, es_text: str) -> Tuple[str, int]:
+    """Compare EN vs ES streaming hypotheses and return (lang, confidence_margin)."""
+    en_score = _score_english_hypothesis(en_text)
+    es_score = _score_spanish_hypothesis(es_text)
+    if en_score == es_score:
+        # Fallback tie-breaker using combined stopword/punctuation cues
+        best = _guess_en_or_es(f"{en_text} {es_text}")
+        return best, 0
+    if es_score > en_score:
+        return "es", es_score - en_score
+    return "en", en_score - es_score
+
+
+def _extract_committable_clause(tail: str) -> Optional[Tuple[str, str]]:
+    """Split a ready completed clause from tail, keeping a trailing stability buffer."""
+    s = tail.strip()
+    if len(s) < 28:
+        return None
+
+    # 1. Prefer clear sentence boundaries with >= 12 chars of following text
+    for m in re.finditer(r"[.?!](?:\s+|$)", s):
+        end_idx = m.end()
+        if end_idx >= 14 and (len(s) - end_idx) >= 12:
+            clause = s[:end_idx].strip()
+            rest = s[end_idx:].strip()
+            if clause:
+                return clause, rest
+
+    # 2. For long unpunctuated continuous speech (disclaimers/monologues), prefer comma/semicolon
+    # boundaries before falling back to spaces, keeping >= 20 trailing chars buffered.
+    if len(s) >= 180:
+        cut_limit = len(s) - 20
+        comma_at = max(s.rfind(", ", 95, cut_limit), s.rfind("; ", 95, cut_limit))
+        if comma_at > 0:
+            clause = s[: comma_at + 1].strip()
+            rest = s[comma_at + 1 :].strip()
+            if clause:
+                return clause, rest
+        split_at = s.rfind(" ", 110, cut_limit)
+        if split_at > 0:
+            clause = s[:split_at].strip()
+            rest = s[split_at:].strip()
+            if clause:
+                return clause, rest
+
+    return None
+
+
+@dataclass
+class _TurnTransState:
+    src_lang: str = "en"
+    committed_src_text: str = ""
+    committed_translations: List[str] = field(default_factory=list)
+    last_tail_src: str = ""
+    last_tail_tgt: str = ""
+
+
+@dataclass
+class _ChannelStreamState:
+    en_stream: Any
+    es_stream: Any
+    speech_samples: int = 0
+    locked_lang: Optional[str] = None
+    last_raw_text: str = ""
+    committed_src_text: str = ""
+    committed_translations: List[str] = field(default_factory=list)
+    last_tail_src: str = ""
+    last_tail_tgt: str = ""
+    last_tail_trans_at: float = 0.0
+    last_emit_at: float = 0.0
+    last_stt_ms: int = 0
+    last_translate_ms: int = 0
+
+
+def _normalize_asr_case(text: str, lang: str) -> str:
+    """Convert ALL-CAPS streaming ASR hypotheses (e.g. Zipformer EN) to natural sentence case."""
+    s = " ".join((text or "").split()).strip()
+    if not s:
+        return s
+    upper = sum(1 for c in s if c.isupper())
+    lower = sum(1 for c in s if c.islower())
+    if upper > max(3, lower * 2):
+        s = s.lower()
+        s = re.sub(r"(^|[.?!]\s+)([a-záéíóúñ])", lambda m: m.group(1) + m.group(2).upper(), s)
+        if lang == "en":
+            s = re.sub(r"\bi(?=(?:'(?:m|ve|ll|d))?\b)", "I", s)
+            s = re.sub(r"\b(mr|mrs|ms|dr)\b\.?", lambda m: m.group(1).capitalize() + ".", s)
+    return s
+
+
+def _load_zipformer_recognizer(
+    model_dir: Path,
+    encoder_name: str,
+    decoder_name: str,
+    joiner_name: str,
+    num_threads: int = 2,
+) -> Any:
+    import sherpa_onnx
+
+    kwargs = dict(
+        tokens=str(model_dir / "tokens.txt"),
+        encoder=str(model_dir / encoder_name),
+        decoder=str(model_dir / decoder_name),
+        joiner=str(model_dir / joiner_name),
+        num_threads=num_threads,
+        sample_rate=TARGET_SAMPLE_RATE,
+        feature_dim=80,
+        decoding_method="greedy_search",
+        provider="cpu",
+    )
+    for mtype in ("zipformer2", "zipformer", None):
+        try:
+            if mtype:
+                return sherpa_onnx.OnlineRecognizer.from_transducer(**kwargs, model_type=mtype)
+            return sherpa_onnx.OnlineRecognizer.from_transducer(**kwargs)
+        except Exception:
+            continue
+    return sherpa_onnx.OnlineRecognizer.from_transducer(**kwargs)
+
+
+class BilingualZipformerEngine:
+    """Thread-safe dual Zipformer EN/ES streaming ASR with turn-locked language & clause MT."""
+
+    def __init__(self, local_engine: LocalInterpreterEngine) -> None:
+        self._local_engine = local_engine
+        self._lock = threading.Lock()
+        self._trans_lock = threading.Lock()
+        self._en_recognizer: Any = None
+        self._es_recognizer: Any = None
+        self._states: Dict[str, _ChannelStreamState] = {}
+        self._trans_states: Dict[str, _TurnTransState] = {}
+
+    @staticmethod
+    def _download_hf_fallback(repo_id: str, patterns: Tuple[str, ...]) -> Path:
+        import huggingface_hub
+
+        try:
+            return Path(
+                huggingface_hub.snapshot_download(
+                    repo_id, allow_patterns=list(patterns), local_files_only=True
+                )
+            )
+        except Exception:
+            return Path(
+                huggingface_hub.snapshot_download(
+                    repo_id, allow_patterns=list(patterns)
+                )
+            )
+
+    def ensure_loaded(
+        self,
+        need_translation: bool = True,
+        local_translator: str = "opus",
+        status_cb: Optional[Callable[[str], None]] = None,
+    ) -> None:
+        with self._lock:
+            if self._en_recognizer is None or self._es_recognizer is None:
+                en_dir = find_local_zipformer_dir("en")
+                es_dir = find_local_zipformer_dir("es")
+                if en_dir is None or es_dir is None:
+                    ensure_model_pack(status_cb=status_cb)
+                    en_dir = find_local_zipformer_dir("en")
+                    es_dir = find_local_zipformer_dir("es")
+
+                if self._en_recognizer is None:
+                    if status_cb:
+                        status_cb(
+                            "Cargando voz Inglés desde el equipo..."
+                            if en_dir is not None
+                            else "Descargando Zipformer streaming Inglés (única vez)..."
+                        )
+                    if en_dir is None:
+                        en_dir = self._download_hf_fallback(ZIPFORMER_EN_REPO, _EN_MODEL_FILES)
+                    self._en_recognizer = _load_zipformer_recognizer(
+                        en_dir, _EN_MODEL_FILES[0], _EN_MODEL_FILES[1], _EN_MODEL_FILES[2], num_threads=2
+                    )
+
+                if self._es_recognizer is None:
+                    if status_cb:
+                        status_cb(
+                            "Cargando voz Español desde el equipo..."
+                            if es_dir is not None
+                            else "Descargando Zipformer streaming Español (única vez)..."
+                        )
+                    if es_dir is None:
+                        es_dir = self._download_hf_fallback(ZIPFORMER_ES_REPO, _ES_MODEL_FILES)
+                    self._es_recognizer = _load_zipformer_recognizer(
+                        es_dir, _ES_MODEL_FILES[0], _ES_MODEL_FILES[1], _ES_MODEL_FILES[2], num_threads=2
+                    )
+
+        if need_translation:
+            self._local_engine.ensure_translator_loaded(
+                local_translator=local_translator,
+                status_cb=status_cb,
+            )
+
+    def reset_all(self) -> None:
+        with self._lock:
+            self._states.clear()
+        with self._trans_lock:
+            self._trans_states.clear()
+
+    def translate_incremental(
+        self,
+        turn_id: str,
+        raw_text: str,
+        src_lang: str,
+        is_final: bool,
+        local_translator: str = "opus",
+        memory: Optional[Any] = None,
+    ) -> Tuple[str, int]:
+        """Thread-safe incremental clause translation isolated from the STT decode lock."""
+        cleaned = " ".join((raw_text or "").split()).strip()
+        if not cleaned:
+            if is_final:
+                with self._trans_lock:
+                    self._trans_states.pop(turn_id, None)
+            return "", 0
+
+        tgt_lang = "es" if src_lang == "en" else "en"
+        total_ms = 0
+        with self._trans_lock:
+            st = self._trans_states.get(turn_id)
+            if st is None or st.src_lang != src_lang:
+                st = _TurnTransState(src_lang=src_lang)
+                self._trans_states[turn_id] = st
+
+            if st.committed_src_text and not cleaned.startswith(st.committed_src_text):
+                st.committed_src_text = ""
+                st.committed_translations.clear()
+                st.last_tail_src = ""
+                st.last_tail_tgt = ""
+
+            tail_text = cleaned[len(st.committed_src_text):].strip() if st.committed_src_text else cleaned
+
+            while True:
+                split = _extract_committable_clause(tail_text)
+                if split is None:
+                    break
+                clause, rest = split
+                clause_tgt, c_ms = self._translate_piece(
+                    clause,
+                    src_lang,
+                    tgt_lang,
+                    is_final=True,
+                    local_translator=local_translator,
+                    memory=memory,
+                    use_exact_cache=True,
+                )
+                total_ms += c_ms
+                if clause_tgt:
+                    st.committed_translations.append(clause_tgt)
+                st.committed_src_text = (
+                    f"{st.committed_src_text} {clause}".strip()
+                    if st.committed_src_text
+                    else clause
+                )
+                tail_text = rest
+                st.last_tail_src = ""
+                st.last_tail_tgt = ""
+
+            if is_final:
+                if tail_text:
+                    tail_tgt, t_ms = self._translate_piece(
+                        tail_text,
+                        src_lang,
+                        tgt_lang,
+                        is_final=True,
+                        local_translator=local_translator,
+                        memory=memory,
+                        use_exact_cache=True,
+                    )
+                    total_ms += t_ms
+                else:
+                    tail_tgt = ""
+            else:
+                if tail_text:
+                    if tail_text != st.last_tail_src:
+                        tail_tgt, t_ms = self._translate_piece(
+                            tail_text,
+                            src_lang,
+                            tgt_lang,
+                            is_final=False,
+                            local_translator=local_translator,
+                            memory=memory,
+                            use_exact_cache=False,
+                        )
+                        total_ms += t_ms
+                        st.last_tail_src = tail_text
+                        st.last_tail_tgt = tail_tgt
+                    else:
+                        tail_tgt = st.last_tail_tgt
+                else:
+                    tail_tgt = ""
+
+            parts = [p for p in (*st.committed_translations, tail_tgt) if p]
+            translated_full = " ".join(parts).strip()
+
+            if is_final:
+                if memory is not None and translated_full:
+                    translated_full = memory.apply_learned_terms(cleaned, translated_full, src_lang, tgt_lang)
+                self._trans_states.pop(turn_id, None)
+
+            return translated_full, total_ms
+
+    def _get_or_create_state(self, source_tag: str) -> _ChannelStreamState:
+        state = self._states.get(source_tag)
+        if state is None:
+            state = _ChannelStreamState(
+                en_stream=self._en_recognizer.create_stream(),
+                es_stream=self._es_recognizer.create_stream(),
+            )
+            self._states[source_tag] = state
+        return state
+
+    def _decode_stream(self, recognizer: Any, stream: Any) -> str:
+        while recognizer.is_ready(stream):
+            recognizer.decode_stream(stream)
+        return str(recognizer.get_result(stream)).strip()
+
+    def _translate_piece(
+        self,
+        piece: str,
+        src_lang: str,
+        tgt_lang: str,
+        is_final: bool,
+        local_translator: str,
+        memory: Optional[Any],
+        use_exact_cache: bool,
+    ) -> Tuple[str, int]:
+        cleaned = piece.strip()
+        if not cleaned:
+            return "", 0
+        if use_exact_cache and memory is not None:
+            cached = memory.lookup_exact_phrase(cleaned, src_lang, tgt_lang)
+            if cached is not None:
+                return cached, 0
+
+        t0 = time.perf_counter()
+        translated = self._local_engine.translate_clause(
+            cleaned,
+            src_lang,
+            tgt_lang,
+            is_final=is_final,
+            local_translator=local_translator,
+        )
+        if memory is not None and translated:
+            translated = memory.apply_learned_terms(cleaned, translated, src_lang, tgt_lang)
+        ms = int(round((time.perf_counter() - t0) * 1000))
+        return translated, ms
+
+    def process_chunk(
+        self,
+        source_tag: str,
+        chunk_16k: np.ndarray,
+        is_turn_end: bool,
+        translate: bool = True,
+        local_translator: str = "opus",
+        memory: Optional[Any] = None,
+        status_cb: Optional[Callable[[str], None]] = None,
+    ) -> Optional[InterpreterResult]:
+        self.ensure_loaded(
+            need_translation=translate,
+            local_translator=local_translator,
+            status_cb=status_cb,
+        )
+
+        with self._lock:
+            state = self._get_or_create_state(source_tag)
+            t_stt0 = time.perf_counter()
+
+            samples = np.asarray(chunk_16k, dtype=np.float32).reshape(-1)
+            if len(samples) > 0:
+                state.speech_samples += len(samples)
+                if state.locked_lang in (None, "en"):
+                    state.en_stream.accept_waveform(TARGET_SAMPLE_RATE, samples)
+                if state.locked_lang in (None, "es"):
+                    state.es_stream.accept_waveform(TARGET_SAMPLE_RATE, samples)
+
+            if is_turn_end:
+                tail_pad = np.zeros(9600, dtype=np.float32)  # 0.6 s flush tail
+                if state.locked_lang in (None, "en"):
+                    state.en_stream.accept_waveform(TARGET_SAMPLE_RATE, tail_pad)
+                    state.en_stream.input_finished()
+                if state.locked_lang in (None, "es"):
+                    state.es_stream.accept_waveform(TARGET_SAMPLE_RATE, tail_pad)
+                    state.es_stream.input_finished()
+
+            en_text = ""
+            es_text = ""
+            if state.locked_lang == "en":
+                en_text = self._decode_stream(self._en_recognizer, state.en_stream)
+            elif state.locked_lang == "es":
+                es_text = self._decode_stream(self._es_recognizer, state.es_stream)
+            else:
+                en_text = self._decode_stream(self._en_recognizer, state.en_stream)
+                es_text = self._decode_stream(self._es_recognizer, state.es_stream)
+                cand_lang, margin = choose_bilingual_language(en_text, es_text)
+                if (state.speech_samples >= _MIN_LOCK_SAMPLES and margin >= 2) or (
+                    state.speech_samples >= _MAX_DUAL_SAMPLES
+                ):
+                    state.locked_lang = cand_lang
+
+            stt_ms = int(round((time.perf_counter() - t_stt0) * 1000))
+            state.last_stt_ms = stt_ms
+
+            detected_lang = state.locked_lang
+            if detected_lang is None:
+                detected_lang, _ = choose_bilingual_language(en_text, es_text)
+
+            raw_text = _normalize_asr_case(
+                en_text if detected_lang == "en" else es_text,
+                detected_lang,
+            )
+            raw_text = repair_medication_stt(raw_text, detected_lang, is_final=is_turn_end)
+
+            now = time.monotonic()
+            if not is_turn_end:
+                if not raw_text:
+                    return None
+                if raw_text == state.last_raw_text and (now - state.last_emit_at) < 0.5:
+                    return None
+                if (now - state.last_emit_at) < _PARTIAL_EMIT_INTERVAL_S:
+                    return None
+
+            state.last_raw_text = raw_text
+            state.last_emit_at = now
+
+            if is_turn_end and not raw_text:
+                self._states.pop(source_tag, None)
+                return None
+
+            tgt_lang = "es" if detected_lang == "en" else "en"
+            translated_full = ""
+            translate_ms = 0
+
+            if translate and raw_text:
+                # Commit any stabilized earlier clauses so very long disclaimers stay fast & untruncated
+                if state.committed_src_text and not raw_text.startswith(state.committed_src_text):
+                    # Rare revision of committed prefix: reset committed slices gracefully
+                    state.committed_src_text = ""
+                    state.committed_translations.clear()
+
+                tail_text = raw_text[len(state.committed_src_text):].strip() if state.committed_src_text else raw_text
+
+                while True:
+                    split = _extract_committable_clause(tail_text)
+                    if split is None:
+                        break
+                    clause, rest = split
+                    clause_tgt, c_ms = self._translate_piece(
+                        clause,
+                        detected_lang,
+                        tgt_lang,
+                        is_final=True,
+                        local_translator=local_translator,
+                        memory=memory,
+                        use_exact_cache=True,
+                    )
+                    translate_ms += c_ms
+                    if clause_tgt:
+                        state.committed_translations.append(clause_tgt)
+                    state.committed_src_text = (
+                        f"{state.committed_src_text} {clause}".strip()
+                        if state.committed_src_text
+                        else clause
+                    )
+                    tail_text = rest
+                    state.last_tail_src = ""
+                    state.last_tail_tgt = ""
+
+                if is_turn_end:
+                    if tail_text:
+                        tail_tgt, t_ms = self._translate_piece(
+                            tail_text,
+                            detected_lang,
+                            tgt_lang,
+                            is_final=True,
+                            local_translator=local_translator,
+                            memory=memory,
+                            use_exact_cache=True,
+                        )
+                        translate_ms += t_ms
+                    else:
+                        tail_tgt = ""
+                else:
+                    # Throttle partial tail translation to avoid extra CPU load while still looking instant
+                    if tail_text:
+                        if (
+                            tail_text != state.last_tail_src
+                            and (not state.last_tail_tgt or (now - state.last_tail_trans_at) >= _PARTIAL_TRANS_INTERVAL_S)
+                        ):
+                            tail_tgt, t_ms = self._translate_piece(
+                                tail_text,
+                                detected_lang,
+                                tgt_lang,
+                                is_final=False,
+                                local_translator=local_translator,
+                                memory=memory,
+                                use_exact_cache=False,
+                            )
+                            translate_ms += t_ms
+                            state.last_tail_src = tail_text
+                            state.last_tail_tgt = tail_tgt
+                            state.last_tail_trans_at = now
+                        else:
+                            tail_tgt = state.last_tail_tgt
+                    else:
+                        tail_tgt = ""
+
+                parts = [p for p in (*state.committed_translations, tail_tgt) if p]
+                translated_full = " ".join(parts).strip()
+
+                if is_turn_end and memory is not None and translated_full:
+                    translated_full = memory.apply_learned_terms(
+                        raw_text, translated_full, detected_lang, tgt_lang
+                    )
+            else:
+                translated_full = ""
+
+            en_out = raw_text if detected_lang == "en" else translated_full
+            es_out = raw_text if detected_lang == "es" else translated_full
+
+            result = InterpreterResult(
+                detected_lang=detected_lang,
+                original=raw_text,
+                translation=translated_full,
+                en_text=en_out,
+                es_text=es_out,
+                stt_ms=stt_ms,
+                translate_ms=translate_ms or state.last_translate_ms,
+            )
+            if translate_ms > 0:
+                state.last_translate_ms = translate_ms
+
+            if is_turn_end:
+                self._states.pop(source_tag, None)
+
+            return result

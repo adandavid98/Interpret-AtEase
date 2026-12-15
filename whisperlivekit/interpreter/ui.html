@@ -1,0 +1,2113 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interpret-AtEase — Intérprete EN ⇄ ES</title>
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #273449;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --en-accent: #38bdf8;
+      --en-bg: rgba(56, 189, 248, 0.10);
+      --es-accent: #34d399;
+      --es-bg: rgba(52, 211, 153, 0.10);
+      --tr-bg: rgba(15, 23, 42, 0.55);
+      --tr-border: #fbbf24;
+      --tr-accent: #fcd34d;
+      --danger: #ef4444;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --font-size: 19px;
+    }
+
+    body.light {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --en-accent: #0284c7;
+      --en-bg: rgba(2, 132, 199, 0.08);
+      --es-accent: #059669;
+      --es-bg: rgba(5, 150, 105, 0.08);
+      --tr-bg: #f8fafc;
+      --tr-border: #d97706;
+      --tr-accent: #b45309;
+    }
+
+    /* Custom sleek scrollbar (dark & light adaptive, no chunky Windows arrows) */
+    * {
+      box-sizing: border-box;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(56, 189, 248, 0.55) transparent;
+    }
+    *::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    *::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    *::-webkit-scrollbar-thumb {
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.72), rgba(52, 211, 153, 0.72));
+      border-radius: 999px;
+      border: 2px solid transparent;
+      background-clip: padding-box;
+    }
+    *::-webkit-scrollbar-thumb:hover {
+      background: linear-gradient(180deg, #38bdf8, #34d399);
+      border: 1px solid transparent;
+      background-clip: padding-box;
+    }
+    *::-webkit-scrollbar-button {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+    *::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    body.light * {
+      scrollbar-color: rgba(2, 132, 199, 0.45) transparent;
+    }
+    body.light *::-webkit-scrollbar-thumb {
+      background: linear-gradient(180deg, rgba(2, 132, 199, 0.52), rgba(5, 150, 105, 0.52));
+      border: 2px solid transparent;
+      background-clip: padding-box;
+    }
+    body.light *::-webkit-scrollbar-thumb:hover {
+      background: linear-gradient(180deg, #0284c7, #059669);
+      border: 1px solid transparent;
+      background-clip: padding-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+
+    /* Studio Two-Row Header (Option B) */
+    .studio-header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .header-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 8px;
+      padding: 7px 12px;
+    }
+    .header-row-primary {
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .header-row-secondary {
+      background: rgba(15, 23, 42, 0.42);
+      padding: 5px 12px;
+    }
+    body.light .header-row-secondary {
+      background: #f8fafc;
+      border-top: 1px solid #e2e8f0;
+    }
+    .header-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    .brand {
+      font-weight: 700;
+      font-size: 14.5px;
+      letter-spacing: 0.2px;
+      margin-right: 4px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+    }
+    .brand-icon {
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      flex-shrink: 0;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--muted);
+      transition: background 0.2s, box-shadow 0.2s;
+      flex-shrink: 0;
+    }
+    .dot.listening {
+      background: #22c55e;
+      box-shadow: 0 0 8px #22c55e;
+    }
+    .dot.loading {
+      background: #f59e0b;
+      box-shadow: 0 0 8px #f59e0b;
+    }
+    .dot.error { background: var(--danger); }
+
+    button, select, input {
+      font-family: inherit;
+      font-size: 12.5px;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      outline: none;
+      min-width: 0;
+      max-width: 100%;
+    }
+    select option {
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      transition: background 0.15s, border-color 0.15s;
+      white-space: nowrap;
+    }
+    button:hover { border-color: var(--en-accent); }
+
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+      padding: 6px 14px;
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-danger {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #fff;
+      padding: 6px 14px;
+    }
+
+    .control-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px 8px;
+      min-width: 0;
+    }
+    .control-chip:focus-within,
+    .control-chip:hover {
+      border-color: var(--en-accent);
+    }
+    .control-chip label {
+      font-size: 10.5px;
+      color: var(--muted);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      white-space: nowrap;
+    }
+    .control-chip select {
+      border: none;
+      background: transparent;
+      padding: 3px 2px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #audioSource { max-width: 168px; }
+    #engineMode { max-width: 190px; }
+    #translationMode { max-width: 225px; }
+    #columnView { max-width: 210px; }
+
+    .btn-segment {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--surface-2);
+    }
+    .btn-segment button {
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      padding: 6px 9px;
+    }
+    .btn-segment button:first-child {
+      border-right: 1px solid var(--border);
+    }
+    .btn-segment button:hover {
+      background: rgba(56, 189, 248, 0.12);
+    }
+
+    .meter-wrap {
+      width: 50px;
+      height: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #22c55e, #38bdf8);
+      transition: width 0.08s linear;
+    }
+
+    .header-status {
+      font-size: 11.5px;
+      color: var(--muted);
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 155px;
+    }
+    .latency-pill {
+      font-size: 11.5px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .status-error { color: #fca5a5; font-size: 12px; font-weight: 600; }
+    body.light .status-error { color: #b91c1c; }
+
+    /* Settings Drawer */
+    .settings-panel {
+      display: none;
+      padding: 14px 16px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      gap: 14px;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      max-height: 52vh;
+      overflow-y: auto;
+    }
+    .settings-panel.open { display: grid; }
+    .setting-item {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .setting-item label {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .api-box {
+      grid-column: 1 / -1;
+      display: none;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border);
+    }
+    .api-box.visible { display: grid; }
+    .preset-row {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Split Screen Header */
+    .split-headers {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .col-header {
+      padding: 10px 18px;
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .col-header.en {
+      border-right: 1px solid var(--border);
+      color: var(--en-accent);
+    }
+    .col-header.es {
+      color: var(--es-accent);
+    }
+
+    /* Transcript Feed (synchronized split rows) */
+    .feed {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 0 28px;
+    }
+
+    .empty-state {
+      max-width: 680px;
+      margin: 48px auto;
+      padding: 24px;
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+      text-align: center;
+      color: var(--muted);
+      line-height: 1.6;
+      font-size: 15px;
+    }
+
+    .turn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .turn-row.partial {
+      background: rgba(148, 163, 184, 0.06);
+      font-style: italic;
+    }
+
+    .cell {
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cell.en { border-right: 1px solid var(--border); }
+    .cell.origin-en { background: var(--en-bg); }
+    .cell.origin-es { background: var(--es-bg); }
+    .cell.empty-slot {
+      opacity: 0.25;
+      justify-content: center;
+      align-items: center;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .cell-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 8px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 11px;
+    }
+    .badge.speaker-en {
+      background: rgba(56, 189, 248, 0.2);
+      color: var(--en-accent);
+    }
+    .badge.speaker-es {
+      background: rgba(52, 211, 153, 0.2);
+      color: var(--es-accent);
+    }
+    .role-tag {
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+    .role-tag.orig {
+      background: rgba(148, 163, 184, 0.16);
+      color: var(--text);
+    }
+    .role-tag.trans {
+      background: rgba(251, 191, 36, 0.18);
+      color: var(--tr-accent);
+    }
+
+    .sub-block {
+      border-left: 3px solid var(--en-accent);
+      padding-left: 10px;
+    }
+    .sub-block.lang-es {
+      border-left-color: var(--es-accent);
+    }
+    .sub-label {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+
+    .trans-block {
+      background: var(--tr-bg);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--tr-border);
+      border-radius: 8px;
+      padding: 8px 11px;
+    }
+    .trans-block .sub-label {
+      color: var(--tr-accent);
+    }
+    .trans-block .cell-text {
+      font-size: calc(var(--font-size) * 0.94);
+    }
+
+    .cell-text {
+      font-size: var(--font-size);
+      line-height: 1.45;
+      word-break: break-word;
+    }
+    .cell-text.muted-dash {
+      color: var(--muted);
+      opacity: 0.45;
+    }
+    .crit-num {
+      background: rgba(251, 191, 36, 0.22);
+      color: var(--text);
+      border-bottom: 1.5px solid var(--tr-border);
+      padding: 0 3px;
+      border-radius: 3px;
+      font-weight: 700;
+    }
+    .privacy-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+    }
+    .privacy-badge.local {
+      background: rgba(34, 197, 94, 0.14);
+      color: #4ade80;
+    }
+    body.light .privacy-badge.local {
+      color: #15803d;
+    }
+    .privacy-badge.cloud {
+      background: rgba(245, 158, 11, 0.14);
+      color: #fbbf24;
+    }
+    body.light .privacy-badge.cloud {
+      color: #b45309;
+    }
+
+    /* Single-column view modes */
+    .app.view-en .split-headers,
+    .app.view-en .turn-row,
+    .app.view-es .split-headers,
+    .app.view-es .turn-row {
+      grid-template-columns: 1fr;
+    }
+    .app.view-en .col-header.es,
+    .app.view-en .cell.es {
+      display: none;
+    }
+    .app.view-en .col-header.en,
+    .app.view-en .cell.en {
+      border-right: none;
+    }
+    .app.view-es .col-header.en,
+    .app.view-es .cell.en {
+      display: none;
+    }
+
+    /* Turn quick actions & inline editing */
+    .turn-actions {
+      margin-left: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .act-btn {
+      padding: 2px 7px;
+      font-size: 11px;
+      border-radius: 6px;
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      line-height: 1.2;
+    }
+    .act-btn:hover {
+      color: var(--text);
+      border-color: var(--en-accent);
+    }
+    .act-btn.active-ok {
+      background: rgba(34, 197, 94, 0.2);
+      border-color: #22c55e;
+      color: #4ade80;
+    }
+    body.light .act-btn.active-ok {
+      color: #15803d;
+    }
+    .act-btn.active-flag {
+      background: rgba(245, 158, 11, 0.22);
+      border-color: #f59e0b;
+      color: #fbbf24;
+    }
+    body.light .act-btn.active-flag {
+      color: #b45309;
+    }
+    .act-btn.active-boost,
+    #aiBoostBtn.active-boost {
+      background: rgba(139, 92, 246, 0.22);
+      border-color: #8b5cf6;
+      color: #c4b5fd;
+    }
+    body.light .act-btn.active-boost,
+    body.light #aiBoostBtn.active-boost {
+      color: #6d28d9;
+    }
+    .boost-badge {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      background: rgba(139, 92, 246, 0.2);
+      color: #c4b5fd;
+      border: 1px solid rgba(139, 92, 246, 0.45);
+    }
+    body.light .boost-badge {
+      color: #6d28d9;
+    }
+    .trans-editable {
+      cursor: text;
+    }
+    .inline-edit-input {
+      width: 100%;
+      font-size: calc(var(--font-size) * 0.94);
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1.5px solid var(--en-accent);
+      background: var(--surface);
+      color: var(--text);
+    }
+    .mem-badge {
+      display: inline-block;
+      min-width: 18px;
+      padding: 1px 5px;
+      margin-left: 4px;
+      border-radius: 999px;
+      font-size: 11px;
+      background: #f59e0b;
+      color: #0f172a;
+      font-weight: 700;
+    }
+    .mem-badge.empty {
+      display: none;
+    }
+
+    /* Memory modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 16px;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+    .modal-card {
+      width: min(860px, 100%);
+      max-height: 86vh;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .modal-tabs {
+      display: flex;
+      gap: 8px;
+      padding: 10px 18px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .modal-body {
+      padding: 16px 18px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      font-size: 13px;
+    }
+    .mem-item {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .mem-item-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .mem-item input[type="text"] {
+      flex: 1;
+      min-width: 180px;
+    }
+    .settings-actions {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+    .key-status {
+      font-size: 11px;
+      font-weight: 600;
+      margin-left: 6px;
+      color: var(--muted);
+    }
+    .key-status.ok { color: #4ade80; }
+    body.light .key-status.ok { color: #15803d; }
+
+    /* Responsive layout */
+    @media (max-width: 1120px) {
+      .header-row { padding: 7px 10px; gap: 6px; }
+      .header-row-secondary { padding: 6px 10px; }
+      .studio-header button, .control-chip select { font-size: 12px; }
+      .split-headers .col-header { padding: 8px 12px; font-size: 13px; }
+      .cell { padding: 10px 12px; }
+    }
+    @media (max-width: 860px) {
+      .meter-wrap, .header-status { display: none; }
+    }
+    @media (max-width: 720px) {
+      .header-group { width: 100%; }
+      .control-chip { flex: 1 1 46%; }
+      .control-chip select { width: 100%; }
+      .split-headers { grid-template-columns: 1fr; }
+      .col-header.en { border-right: none; }
+      .col-header.es { display: none; }
+      .turn-row { grid-template-columns: 1fr; }
+      .cell.en { border-right: none; }
+      .cell.es { border-top: 1px dashed rgba(148, 163, 184, 0.25); }
+      .cell.empty-slot { display: none; }
+      .settings-panel { grid-template-columns: 1fr; max-height: 60vh; }
+      .modal-card { width: 96vw; max-height: 92vh; }
+      .modal-header { flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="studio-header">
+      <div class="header-row header-row-primary">
+        <div class="header-group">
+          <div class="brand">
+            <img src="/favicon.png" alt="" class="brand-icon" onerror="this.style.display='none'" />
+            <span id="statusDot" class="dot"></span>
+            <span>Interpret-AtEase</span>
+          </div>
+          <button id="toggleRunBtn" class="btn-primary">▶ Iniciar</button>
+          <div class="meter-wrap" title="Nivel de audio entrante">
+            <div id="levelFill" class="meter-fill"></div>
+          </div>
+          <span id="statusText" class="header-status">Listo para iniciar</span>
+        </div>
+
+        <div class="header-group">
+          <div class="control-chip">
+            <label for="audioSource">Audio</label>
+            <select id="audioSource">
+              <option value="system">Llamada (Página web)</option>
+              <option value="mic">Solo Micrófono</option>
+              <option value="both">Llamada + Micrófono</option>
+            </select>
+          </div>
+
+          <div class="control-chip">
+            <label for="engineMode">Motor</label>
+            <select id="engineMode">
+              <option value="local_stream" selected>⚡ Local Streaming (Gratis)</option>
+              <option value="gemini">Gemini API (Google)</option>
+              <option value="api">API OpenAI / Groq</option>
+            </select>
+          </div>
+
+          <button id="aiBoostBtn" type="button" title="Refuerzo IA selectivo en segundo plano (solo texto anonimizado)">✨ Refuerzo IA: OFF</button>
+          <button id="settingsBtn" title="Abrir configuración">⚙ Config</button>
+          <button id="themeBtn" title="Cambiar entre modo claro y oscuro">☀️ Claro</button>
+        </div>
+      </div>
+
+      <div class="header-row header-row-secondary">
+        <div class="header-group">
+          <div class="control-chip">
+            <label for="translationMode">Modo</label>
+            <select id="translationMode" title="Elige entre subtítulos + traducción bidireccional o solo subtítulos">
+              <option value="both">Subtítulos + Traducción EN ⇄ ES</option>
+              <option value="captions">Solo subtítulos (sin traducir)</option>
+            </select>
+          </div>
+
+          <div class="control-chip">
+            <label for="columnView">Vista</label>
+            <select id="columnView" title="Elige cómo organizar la pantalla dividida">
+              <option value="speakers">Hablantes (Arriba / Abajo)</option>
+              <option value="orig_trans">Lado a lado (Subtítulo | Traducción)</option>
+              <option value="both">Idiomas (Inglés | Español)</option>
+              <option value="en">Solo Inglés</option>
+              <option value="es">Solo Español</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="header-group">
+          <span id="privacyBadge" class="privacy-badge local">🔒 100% Local (Privado / apto HIPAA)</span>
+          <span id="latencyText" class="latency-pill"></span>
+          <span id="errorText" class="status-error"></span>
+          <div class="btn-segment">
+            <button id="fontMinusBtn" title="Reducir texto">A-</button>
+            <button id="fontPlusBtn" title="Aumentar texto">A+</button>
+          </div>
+          <button id="clearBtn" title="Limpiar pantalla">Limpiar</button>
+          <button id="exportBtn" title="Descargar transcripción .txt">Exportar</button>
+          <button id="memoryBtn" title="Revisar frases aprendidas y pendientes">🧠 Memoria<span id="pendingCountBadge" class="mem-badge empty">0</span></button>
+        </div>
+      </div>
+    </header>
+
+    <section id="settingsPanel" class="settings-panel">
+      <div class="setting-item">
+        <label for="domainSelect">Especialidad / Tema (opcional)</label>
+        <select id="domainSelect" title="En Automático detecta el tema de la llamada sin cambiar nada">
+          <option value="auto" selected>🌐 Automático (Detecta el tema — Recomendado)</option>
+          <option value="medical">🏥 Solo Médico / Citas y Síntomas</option>
+          <option value="nursing">🩺 Solo Enfermería / Visitas</option>
+          <option value="emergency_911">🚨 Solo Emergencias 911</option>
+          <option value="legal">⚖️ Solo Tribunales / Legal</option>
+          <option value="school">🎓 Solo Escuelas / Consejería</option>
+          <option value="mental_health">🧠 Solo Salud Mental / Terapia</option>
+          <option value="insurance_finance">📋 Solo Seguros / Finanzas</option>
+          <option value="general">💬 General</option>
+        </select>
+      </div>
+
+      <div class="setting-item">
+        <label for="localTranslator">Traductor local (CPU)</label>
+        <select id="localTranslator">
+          <option value="opus" selected>Opus-MT EN⇄ES (Ultra rápido int8 — Recomendado)</option>
+          <option value="nllb">NLLB-200 (int8)</option>
+        </select>
+      </div>
+
+      <div class="setting-item">
+        <label for="loopbackDevice">Dispositivo de llamada (Salida/Loopback)</label>
+        <select id="loopbackDevice"></select>
+      </div>
+
+      <div class="setting-item">
+        <label for="micDevice">Micrófono</label>
+        <select id="micDevice"></select>
+      </div>
+
+      <div class="setting-item">
+        <label for="enLabel">Etiqueta quien habla Inglés</label>
+        <input id="enLabel" type="text" value="Proveedor (EN)" />
+      </div>
+
+      <div class="setting-item">
+        <label for="esLabel">Etiqueta quien habla Español</label>
+        <input id="esLabel" type="text" value="Cliente (ES)" />
+      </div>
+
+      <div class="setting-item">
+        <label for="aiBoostProvider">Proveedor de Refuerzo IA (opcional, texto)</label>
+        <select id="aiBoostProvider">
+          <option value="groq" selected>Groq / OpenAI (Texto rápido — Recomendado)</option>
+          <option value="gemini">Gemini API (Google)</option>
+        </select>
+      </div>
+
+      <div class="setting-item">
+        <label for="silenceMs">Pausa para cerrar frase: <span id="silenceMsVal">800</span> ms</label>
+        <input id="silenceMs" type="range" min="400" max="2500" step="50" value="800" />
+      </div>
+
+      <div class="setting-item" style="grid-column: 1 / -1;">
+        <label for="contextPrompt">Glosario / contexto de la llamada (opcional, mejora nombres y términos)</label>
+        <input id="contextPrompt" type="text" placeholder="Ej: cita médica, copago, seguro, fecha de nacimiento, Dr. Miller" />
+      </div>
+
+      <div id="geminiBox" class="api-box">
+        <div class="preset-row">
+          <span>Google Gemini API (audio + traducción en 1 llamada):</span>
+          <span style="opacity: 0.85;">Obtén tu clave gratis en <b>aistudio.google.com/apikey</b></span>
+        </div>
+        <div class="setting-item">
+          <label for="geminiApiKey">Gemini API Key <span id="geminiKeyStatus" class="key-status"></span></label>
+          <input id="geminiApiKey" type="password" placeholder="AIza..." />
+        </div>
+        <div class="setting-item">
+          <label for="geminiModel">Modelo Gemini</label>
+          <select id="geminiModel">
+            <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite (Ultra rápido — Recomendado)</option>
+            <option value="gemini-3.5-flash">gemini-3.5-flash (Máxima precisión)</option>
+            <option value="gemini-flash-lite-latest">gemini-flash-lite-latest</option>
+            <option value="gemini-flash-latest">gemini-flash-latest</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="apiBox" class="api-box">
+        <div class="preset-row">
+          <span>Presets API:</span>
+          <button type="button" data-preset="openai">OpenAI</button>
+          <button type="button" data-preset="groq">Groq (muy rápido)</button>
+        </div>
+        <div class="setting-item">
+          <label for="apiBaseUrl">API Base URL</label>
+          <input id="apiBaseUrl" type="text" value="https://api.openai.com/v1" />
+        </div>
+        <div class="setting-item">
+          <label for="apiKey">API Key <span id="apiKeyStatus" class="key-status"></span></label>
+          <input id="apiKey" type="password" placeholder="sk-... / gsk_..." />
+        </div>
+        <div class="setting-item">
+          <label for="apiSttModel">Modelo de Voz (STT)</label>
+          <input id="apiSttModel" type="text" value="whisper-1" />
+        </div>
+        <div class="setting-item">
+          <label for="apiTranslateModel">Modelo de Traducción</label>
+          <input id="apiTranslateModel" type="text" value="gpt-4o-mini" />
+        </div>
+      </div>
+
+      <div class="settings-actions">
+        <button id="saveConfigBtn" class="btn-primary" type="button">💾 Guardar configuración</button>
+        <button id="testApiBtn" type="button">🧪 Probar APIs (Gemini / Groq)</button>
+        <span id="configSaveStatus" style="font-size: 12px; color: var(--muted);"></span>
+      </div>
+    </section>
+
+    <div class="split-headers">
+      <div class="col-header en">
+        <span id="leftHeaderTitle">🇺🇸 Proveedor (Inglés)</span>
+        <span id="leftHeaderSub" style="font-size: 11px; font-weight: 500; opacity: 0.8;">Subtítulo captado arriba · Traducción abajo</span>
+      </div>
+      <div class="col-header es">
+        <span id="rightHeaderTitle">🇪🇸 Cliente (Español)</span>
+        <span id="rightHeaderSub" style="font-size: 11px; font-weight: 500; opacity: 0.8;">Subtítulo captado arriba · Traducción abajo</span>
+      </div>
+    </div>
+
+    <main id="feed" class="feed">
+      <div id="emptyState" class="empty-state">
+        <strong>Listo para interpretar en tiempo real</strong><br />
+        1. Selecciona <b>Audio de la llamada (Página web / Navegador)</b> para capturar directamente el audio de tus llamadas web sin extensiones ni cables virtuales.<br />
+        2. En pantalla dividida verás siempre el <b>subtítulo captado</b> y su <b>traducción diferenciada</b> (debajo o al lado) para validar si el audio se escuchó bien.<br />
+        3. Usa <b>✓</b> para aprobar frases repetitivas, <b>⚑</b> para marcar errores en 1 clic sin perder la llamada, o <b>doble clic</b> en la traducción para corregir al instante.<br />
+        4. Presiona <b>▶ Iniciar</b> para comenzar (el modo Local es 100% gratuito).
+      </div>
+    </main>
+  </div>
+
+  <!-- Memory Modal -->
+  <div id="memoryModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <strong>🧠 Memoria y Aprendizaje Adaptativo</strong>
+          <div id="memoryStatsText" style="font-size: 12px; color: var(--muted); margin-top: 2px;">Cargando...</div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <label style="font-size: 12px; display: flex; align-items: center; gap: 6px; cursor: pointer;">
+            <input id="learningEnabled" type="checkbox" checked />
+            Auto-aprendizaje (3+ llamadas, anonimizado)
+          </label>
+          <button id="closeMemoryBtn" type="button">✕ Cerrar</button>
+        </div>
+      </div>
+
+      <div class="modal-tabs">
+        <button class="tab-btn active" data-mem-tab="pending" type="button">Pendientes (<span id="tabPendingCount">0</span>)</button>
+        <button class="tab-btn" data-mem-tab="phrases" type="button">Frases aprobadas (<span id="tabPhrasesCount">0</span>)</button>
+        <button class="tab-btn" data-mem-tab="terms" type="button">Glosario / Términos (<span id="tabTermsCount">0</span>)</button>
+        <div class="spacer"></div>
+        <button id="reseedMemoryBtn" type="button" title="Cargar o restaurar frases y glosarios base">♻️ Recargar glosario base</button>
+        <button id="clearMemoryBtn" type="button" style="color: #fca5a5;">🗑 Borrar memoria</button>
+      </div>
+
+      <div id="memoryBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script>
+    const els = {
+      app: document.querySelector(".app"),
+      statusDot: document.getElementById("statusDot"),
+      statusText: document.getElementById("statusText"),
+      privacyBadge: document.getElementById("privacyBadge"),
+      latencyText: document.getElementById("latencyText"),
+      errorText: document.getElementById("errorText"),
+      toggleRunBtn: document.getElementById("toggleRunBtn"),
+      levelFill: document.getElementById("levelFill"),
+      audioSource: document.getElementById("audioSource"),
+      engineMode: document.getElementById("engineMode"),
+      domainSelect: document.getElementById("domainSelect"),
+      translationMode: document.getElementById("translationMode"),
+      columnView: document.getElementById("columnView"),
+      localTranslator: document.getElementById("localTranslator"),
+      loopbackDevice: document.getElementById("loopbackDevice"),
+      micDevice: document.getElementById("micDevice"),
+      enLabel: document.getElementById("enLabel"),
+      esLabel: document.getElementById("esLabel"),
+      silenceMs: document.getElementById("silenceMs"),
+      silenceMsVal: document.getElementById("silenceMsVal"),
+      contextPrompt: document.getElementById("contextPrompt"),
+      geminiBox: document.getElementById("geminiBox"),
+      geminiApiKey: document.getElementById("geminiApiKey"),
+      geminiKeyStatus: document.getElementById("geminiKeyStatus"),
+      geminiModel: document.getElementById("geminiModel"),
+      apiBox: document.getElementById("apiBox"),
+      apiBaseUrl: document.getElementById("apiBaseUrl"),
+      apiKey: document.getElementById("apiKey"),
+      apiKeyStatus: document.getElementById("apiKeyStatus"),
+      apiSttModel: document.getElementById("apiSttModel"),
+      apiTranslateModel: document.getElementById("apiTranslateModel"),
+      saveConfigBtn: document.getElementById("saveConfigBtn"),
+      testApiBtn: document.getElementById("testApiBtn"),
+      configSaveStatus: document.getElementById("configSaveStatus"),
+      settingsBtn: document.getElementById("settingsBtn"),
+      settingsPanel: document.getElementById("settingsPanel"),
+      feed: document.getElementById("feed"),
+      emptyState: document.getElementById("emptyState"),
+      leftHeaderTitle: document.getElementById("leftHeaderTitle"),
+      leftHeaderSub: document.getElementById("leftHeaderSub"),
+      rightHeaderTitle: document.getElementById("rightHeaderTitle"),
+      rightHeaderSub: document.getElementById("rightHeaderSub"),
+      clearBtn: document.getElementById("clearBtn"),
+      exportBtn: document.getElementById("exportBtn"),
+      aiBoostBtn: document.getElementById("aiBoostBtn"),
+      memoryBtn: document.getElementById("memoryBtn"),
+      aiBoostProvider: document.getElementById("aiBoostProvider"),
+      pendingCountBadge: document.getElementById("pendingCountBadge"),
+      memoryModal: document.getElementById("memoryModal"),
+      closeMemoryBtn: document.getElementById("closeMemoryBtn"),
+      learningEnabled: document.getElementById("learningEnabled"),
+      memoryStatsText: document.getElementById("memoryStatsText"),
+      tabPendingCount: document.getElementById("tabPendingCount"),
+      tabPhrasesCount: document.getElementById("tabPhrasesCount"),
+      tabTermsCount: document.getElementById("tabTermsCount"),
+      reseedMemoryBtn: document.getElementById("reseedMemoryBtn"),
+      clearMemoryBtn: document.getElementById("clearMemoryBtn"),
+      memoryBody: document.getElementById("memoryBody"),
+      themeBtn: document.getElementById("themeBtn"),
+      fontMinusBtn: document.getElementById("fontMinusBtn"),
+      fontPlusBtn: document.getElementById("fontPlusBtn"),
+    };
+
+    let ws = null;
+    let isRunning = false;
+    let aiBoostEnabled = false;
+    let fontSize = parseInt(localStorage.getItem("wlk_font_size") || "19", 10);
+    const turnHistory = new Map();
+    const STORAGE_KEY = "wlk_interpreter_settings_v2";
+
+    function applyFontSize() {
+      document.documentElement.style.setProperty("--font-size", `${fontSize}px`);
+      localStorage.setItem("wlk_font_size", String(fontSize));
+    }
+
+    function updateThemeBtn() {
+      const isLight = document.body.classList.contains("light");
+      els.themeBtn.textContent = isLight ? "🌙 Oscuro" : "☀️ Claro";
+      els.themeBtn.title = isLight ? "Cambiar a modo oscuro" : "Cambiar a modo claro";
+    }
+
+    if (localStorage.getItem("wlk_theme") === "light") {
+      document.body.classList.add("light");
+    }
+    updateThemeBtn();
+    applyFontSize();
+
+    function getConfigFromUI() {
+      return {
+        engine_mode: els.engineMode.value,
+        domain: els.domainSelect.value,
+        learning_enabled: els.learningEnabled.checked,
+        translation_enabled: els.translationMode.value === "both",
+        translation_mode: els.translationMode.value,
+        column_view: els.columnView.value,
+        local_translator: els.localTranslator.value,
+        ai_boost_enabled: aiBoostEnabled,
+        ai_boost_provider: els.aiBoostProvider.value,
+        audio_source: els.audioSource.value,
+        loopback_device_id: els.loopbackDevice.value ? parseInt(els.loopbackDevice.value, 10) : null,
+        mic_device_id: els.micDevice.value ? parseInt(els.micDevice.value, 10) : null,
+        silence_ms: parseInt(els.silenceMs.value, 10),
+        context_prompt: els.contextPrompt.value.trim(),
+        en_label: els.enLabel.value.trim() || "Proveedor (EN)",
+        es_label: els.esLabel.value.trim() || "Cliente (ES)",
+        gemini_api_key: els.geminiApiKey.value,
+        gemini_model: els.geminiModel.value,
+        api_base_url: els.apiBaseUrl.value.trim(),
+        api_key: els.apiKey.value,
+        api_stt_model: els.apiSttModel.value.trim(),
+        api_translate_model: els.apiTranslateModel.value.trim(),
+      };
+    }
+
+    function saveSettingsLocal() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(getConfigFromUI()));
+    }
+
+    function loadSettingsLocal() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const cfg = JSON.parse(raw);
+        if (cfg.engine_mode) {
+          els.engineMode.value = cfg.engine_mode === "local" ? "local_stream" : cfg.engine_mode;
+        }
+        if (cfg.domain) els.domainSelect.value = cfg.domain;
+        if (typeof cfg.learning_enabled === "boolean") els.learningEnabled.checked = cfg.learning_enabled;
+        if (cfg.translation_mode) {
+          els.translationMode.value = cfg.translation_mode;
+        } else if (typeof cfg.translation_enabled === "boolean") {
+          els.translationMode.value = cfg.translation_enabled ? "both" : "captions";
+        }
+        if (cfg.column_view) els.columnView.value = cfg.column_view;
+        if (cfg.local_translator) els.localTranslator.value = cfg.local_translator;
+        if (typeof cfg.ai_boost_enabled === "boolean") aiBoostEnabled = cfg.ai_boost_enabled;
+        if (cfg.ai_boost_provider) els.aiBoostProvider.value = cfg.ai_boost_provider;
+        if (cfg.audio_source) els.audioSource.value = cfg.audio_source;
+        if (cfg.silence_ms) {
+          let silMs = Number(cfg.silence_ms);
+          if ((silMs <= 700 || silMs === 1200 || silMs === 900) && !localStorage.getItem("wlk_migrated_silence_v5")) {
+            silMs = 800;
+            localStorage.setItem("wlk_migrated_silence_v5", "1");
+          }
+          els.silenceMs.value = String(silMs);
+          els.silenceMsVal.textContent = String(silMs);
+        } else {
+          localStorage.setItem("wlk_migrated_silence_v5", "1");
+        }
+        if (cfg.context_prompt) els.contextPrompt.value = cfg.context_prompt;
+        if (cfg.en_label) els.enLabel.value = cfg.en_label;
+        if (cfg.es_label) els.esLabel.value = cfg.es_label;
+        if (cfg.gemini_api_key) els.geminiApiKey.value = cfg.gemini_api_key;
+        if (cfg.gemini_model) {
+          els.geminiModel.value = (cfg.gemini_model === "gemini-2.5-flash" || cfg.gemini_model === "gemini-2.0-flash")
+            ? "gemini-3.5-flash-lite"
+            : cfg.gemini_model;
+        }
+        if (cfg.api_base_url) els.apiBaseUrl.value = cfg.api_base_url;
+        if (cfg.api_key) els.apiKey.value = cfg.api_key;
+        if (cfg.api_stt_model) els.apiSttModel.value = cfg.api_stt_model;
+        if (cfg.api_translate_model) {
+          els.apiTranslateModel.value = cfg.api_translate_model === "llama-3.1-8b-instant"
+            ? "openai/gpt-oss-20b"
+            : cfg.api_translate_model;
+        }
+      } catch (_) {}
+      applyColumnView();
+      toggleApiBox();
+    }
+
+    function applyColumnView() {
+      const view = els.columnView.value;
+      const enLbl = els.enLabel.value.trim() || "Proveedor (EN)";
+      const esLbl = els.esLabel.value.trim() || "Cliente (ES)";
+
+      els.app.classList.remove("view-en", "view-es");
+      if (view === "en") {
+        els.app.classList.add("view-en");
+      } else if (view === "es") {
+        els.app.classList.add("view-es");
+      }
+
+      if (view === "speakers") {
+        els.leftHeaderTitle.textContent = `🇺🇸 ${enLbl}`;
+        els.leftHeaderSub.textContent = "Subtítulo captado (EN) · Traducción (ES) debajo";
+        els.rightHeaderTitle.textContent = `🇪🇸 ${esLbl}`;
+        els.rightHeaderSub.textContent = "Subtítulo captado (ES) · Traducción (EN) debajo";
+      } else if (view === "orig_trans") {
+        els.leftHeaderTitle.textContent = "🎙️ Subtítulo captado (Original)";
+        els.leftHeaderSub.textContent = "Lo que escuchó exactamente el sistema";
+        els.rightHeaderTitle.textContent = "🌐 Traducción en vivo";
+        els.rightHeaderSub.textContent = "Traducción automática EN ⇄ ES";
+      } else {
+        els.leftHeaderTitle.textContent = "🇺🇸 Inglés (English)";
+        els.leftHeaderSub.textContent = "Subtítulo EN o Traducción ES → EN";
+        els.rightHeaderTitle.textContent = "🇪🇸 Español (Spanish)";
+        els.rightHeaderSub.textContent = "Subtítulo ES o Traducción EN → ES";
+      }
+
+      renderAllTurns();
+    }
+
+    function updateAiBoostBtn() {
+      els.aiBoostBtn.textContent = aiBoostEnabled ? "✨ Refuerzo IA: ON" : "✨ Refuerzo IA: OFF";
+      els.aiBoostBtn.classList.toggle("active-boost", aiBoostEnabled);
+    }
+
+    function updateKeyStatusBadges() {
+      const hasGem = Boolean(els.geminiApiKey.value.trim());
+      const hasApi = Boolean(els.apiKey.value.trim());
+      els.geminiKeyStatus.textContent = hasGem ? "✅ Guardada" : "Sin configurar";
+      els.geminiKeyStatus.className = `key-status ${hasGem ? "ok" : ""}`;
+      els.apiKeyStatus.textContent = hasApi ? "✅ Guardada" : "Sin configurar";
+      els.apiKeyStatus.className = `key-status ${hasApi ? "ok" : ""}`;
+    }
+
+    function toggleApiBox() {
+      const mode = els.engineMode.value;
+      // Keep both key boxes visible inside Config so users can save/test Gemini & Groq anytime
+      els.geminiBox.classList.add("visible");
+      els.apiBox.classList.add("visible");
+      updateKeyStatusBadges();
+      updateAiBoostBtn();
+      if (mode === "local_stream") {
+        if (aiBoostEnabled) {
+          els.privacyBadge.textContent = "🔒 Local + ✨ IA";
+          els.privacyBadge.title = "Audio y transcripción 100% locales; Refuerzo IA solo envía texto anonimizado";
+          els.privacyBadge.className = "privacy-badge local";
+        } else {
+          els.privacyBadge.textContent = "🔒 100% Local (HIPAA)";
+          els.privacyBadge.title = "100% Local en tu equipo (Privado / apto HIPAA)";
+          els.privacyBadge.className = "privacy-badge local";
+        }
+      } else {
+        els.privacyBadge.textContent = "☁️ Nube";
+        els.privacyBadge.title = "Modo Nube (verifica confidencialidad / HIPAA)";
+        els.privacyBadge.className = "privacy-badge cloud";
+      }
+    }
+
+    async function persistConfigToServer() {
+      const cfg = getConfigFromUI();
+      saveSettingsLocal();
+      updateKeyStatusBadges();
+      try {
+        const resp = await fetch("/api/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(cfg),
+        });
+        return resp.ok;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    async function syncConfigWithServer() {
+      try {
+        const resp = await fetch("/api/config");
+        if (!resp.ok) return;
+        const srv = await resp.json();
+        let needsPushToServer = false;
+
+        if (!els.geminiApiKey.value.trim() && srv.gemini_api_key) {
+          els.geminiApiKey.value = srv.gemini_api_key;
+        } else if (els.geminiApiKey.value.trim() && !srv.gemini_api_key) {
+          needsPushToServer = true;
+        }
+        if (!els.apiKey.value.trim() && srv.api_key) {
+          els.apiKey.value = srv.api_key;
+        } else if (els.apiKey.value.trim() && !srv.api_key) {
+          needsPushToServer = true;
+        }
+        if (srv.api_base_url && !localStorage.getItem(STORAGE_KEY)) {
+          els.apiBaseUrl.value = srv.api_base_url;
+        }
+        if (srv.gemini_model && !localStorage.getItem(STORAGE_KEY)) {
+          els.geminiModel.value = srv.gemini_model;
+        }
+
+        if (needsPushToServer || !srv.has_gemini_key && els.geminiApiKey.value.trim() || !srv.has_api_key && els.apiKey.value.trim()) {
+          await persistConfigToServer();
+        } else {
+          saveSettingsLocal();
+        }
+        toggleApiBox();
+      } catch (_) {}
+    }
+
+    async function loadDevices() {
+      try {
+        const resp = await fetch("/api/devices");
+        const data = await resp.json();
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+
+        els.loopbackDevice.innerHTML = "";
+        for (const d of (data.loopback || [])) {
+          const opt = document.createElement("option");
+          opt.value = String(d.id);
+          opt.textContent = d.name;
+          els.loopbackDevice.appendChild(opt);
+        }
+        if (saved.loopback_device_id != null) {
+          els.loopbackDevice.value = String(saved.loopback_device_id);
+        } else if (data.default_loopback != null) {
+          els.loopbackDevice.value = String(data.default_loopback);
+        }
+
+        els.micDevice.innerHTML = "";
+        for (const d of (data.microphones || [])) {
+          const opt = document.createElement("option");
+          opt.value = String(d.id);
+          opt.textContent = d.name;
+          els.micDevice.appendChild(opt);
+        }
+        if (saved.mic_device_id != null) {
+          els.micDevice.value = String(saved.mic_device_id);
+        } else if (data.default_microphone != null) {
+          els.micDevice.value = String(data.default_microphone);
+        }
+      } catch (err) {
+        els.errorText.textContent = "No se pudieron listar los dispositivos de audio.";
+      }
+    }
+
+    function setRunButton(running) {
+      isRunning = running;
+      if (running) {
+        els.toggleRunBtn.textContent = "■ Detener";
+        els.toggleRunBtn.className = "btn-danger";
+      } else {
+        els.toggleRunBtn.textContent = "▶ Iniciar";
+        els.toggleRunBtn.className = "btn-primary";
+        els.levelFill.style.width = "0%";
+      }
+    }
+
+    function renderTurnRow(row, msg) {
+      row.className = `turn-row ${msg.type === "partial" ? "partial" : ""}`;
+
+      const view = els.columnView.value;
+      const isEnOrigin = msg.detected_lang === "en";
+      const speakerClass = isEnOrigin ? "speaker-en" : "speaker-es";
+      const enText = (msg.en_text || "").trim();
+      const esText = (msg.es_text || "").trim();
+      const origText = isEnOrigin ? enText : esText;
+      const transText = isEnOrigin ? esText : enText;
+      const origLangTag = isEnOrigin ? "EN" : "ES";
+      const transLangTag = isEnOrigin ? "ES" : "EN";
+      row.dataset.lang = origLangTag;
+      row.dataset.view = view;
+
+      const isFinal = msg.type === "final";
+      const boostTag = msg.boosted ? '<span class="boost-badge">✨ IA</span>' : "";
+      const actionBar = isFinal ? `
+        <span class="turn-actions">
+          <button type="button" class="act-btn ${msg._approved ? "active-ok" : ""}" data-act="approve" data-id="${msg.id}" title="Aprobar traducción en memoria (1 clic)">✓</button>
+          <button type="button" class="act-btn ${msg._flagged ? "active-flag" : ""}" data-act="flag" data-id="${msg.id}" title="Marcar para revisar al colgar">⚑</button>
+          <button type="button" class="act-btn ${msg.boosted ? "active-boost" : ""}" data-act="boost" data-id="${msg.id}" title="Pulir esta traducción con IA">✨</button>
+          <button type="button" class="act-btn" data-act="edit" data-id="${msg.id}" title="Editar traducción (o doble clic en la traducción)">✎</button>
+        </span>
+      ` : "";
+
+      if (view === "speakers") {
+        const cardHtml = `
+          <div class="cell-meta">
+            <span class="badge ${speakerClass}">${escapeHtml(msg.speaker)}</span>
+            <span class="role-tag orig">🎙️ Subtítulo (${origLangTag})</span>
+            <span>${escapeHtml(msg.timestamp)}</span>
+            ${actionBar}
+          </div>
+          <div class="sub-block ${isEnOrigin ? "" : "lang-es"}">
+            <div class="sub-label">Captado en ${isEnOrigin ? "Inglés" : "Español"}</div>
+            <div class="cell-text trans-editable" data-role="orig-text" data-edit-id="${msg.id}" data-edit-field="orig" title="${isFinal ? "Doble clic para corregir subtítulo captado" : ""}">${formatCriticalText(origText)}</div>
+          </div>
+          ${transText ? `
+            <div class="trans-block">
+              <div class="sub-label">🌐 Traducción al ${isEnOrigin ? "Español" : "Inglés"} (${origLangTag} → ${transLangTag})${boostTag}</div>
+              <div class="cell-text trans-editable" data-role="trans-text" data-edit-id="${msg.id}" data-edit-field="trans" title="${isFinal ? "Doble clic para corregir traducción" : ""}">${formatCriticalText(transText)}</div>
+            </div>
+          ` : ""}
+        `;
+
+        if (isEnOrigin) {
+          row.innerHTML = `
+            <div class="cell en origin-en">${cardHtml}</div>
+            <div class="cell es empty-slot">·</div>
+          `;
+        } else {
+          row.innerHTML = `
+            <div class="cell en empty-slot">·</div>
+            <div class="cell es origin-es">${cardHtml}</div>
+          `;
+        }
+        return;
+      }
+
+      if (view === "orig_trans") {
+        row.innerHTML = `
+          <div class="cell en ${isEnOrigin ? "origin-en" : "origin-es"}">
+            <div class="cell-meta">
+              <span class="badge ${speakerClass}">${escapeHtml(msg.speaker)}</span>
+              <span class="role-tag orig">🎙️ Subtítulo (${origLangTag})</span>
+              <span>${escapeHtml(msg.timestamp)}</span>
+            </div>
+            <div class="sub-block ${isEnOrigin ? "" : "lang-es"}">
+              <div class="cell-text trans-editable" data-role="orig-text" data-edit-id="${msg.id}" data-edit-field="orig" title="${isFinal ? "Doble clic para corregir subtítulo captado" : ""}">${origText ? formatCriticalText(origText) : "—"}</div>
+            </div>
+          </div>
+          <div class="cell es">
+            <div class="cell-meta">
+              <span class="role-tag trans">🌐 Traducción → ${transLangTag}${boostTag}</span>
+              <span>${escapeHtml(msg.timestamp)}</span>
+              ${actionBar}
+            </div>
+            <div class="trans-block">
+              <div class="cell-text trans-editable ${transText ? "" : "muted-dash"}" data-role="trans-text" data-edit-id="${msg.id}" data-edit-field="trans" title="${isFinal ? "Doble clic para corregir traducción" : ""}">${transText ? formatCriticalText(transText) : "Sin traducir"}</div>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // Default language-column view ("both", "en", "es")
+      const enRole = isEnOrigin ? "🎙️ Subtítulo captado" : `${enText ? "🌐 Traducción" : "Sin traducir"}${boostTag}`;
+      const esRole = isEnOrigin ? `${esText ? "🌐 Traducción" : "Sin traducir"}${boostTag}` : "🎙️ Subtítulo captado";
+
+      row.innerHTML = `
+        <div class="cell en ${isEnOrigin ? "origin-en" : ""}">
+          <div class="cell-meta">
+            <span class="badge ${speakerClass}">${escapeHtml(msg.speaker)}</span>
+            <span class="role-tag ${isEnOrigin ? "orig" : "trans"}">${enRole}</span>
+            <span>${escapeHtml(msg.timestamp)}</span>
+            ${!isEnOrigin ? actionBar : ""}
+          </div>
+          <div class="${isEnOrigin ? "sub-block" : "trans-block"}">
+            <div class="cell-text trans-editable ${enText ? "" : "muted-dash"}" data-role="${isEnOrigin ? "orig-text" : "trans-text"}" data-edit-id="${msg.id}" data-edit-field="${isEnOrigin ? "orig" : "trans"}" title="${isFinal ? "Doble clic para corregir" : ""}">${enText ? formatCriticalText(enText) : "—"}</div>
+          </div>
+        </div>
+        <div class="cell es ${!isEnOrigin ? "origin-es" : ""}">
+          <div class="cell-meta">
+            <span class="badge ${speakerClass}">${escapeHtml(msg.speaker)}</span>
+            <span class="role-tag ${!isEnOrigin ? "orig" : "trans"}">${esRole}</span>
+            <span>${escapeHtml(msg.timestamp)}</span>
+            ${isEnOrigin ? actionBar : ""}
+          </div>
+          <div class="${!isEnOrigin ? "sub-block lang-es" : "trans-block"}">
+            <div class="cell-text trans-editable ${esText ? "" : "muted-dash"}" data-role="${isEnOrigin ? "trans-text" : "orig-text"}" data-edit-id="${msg.id}" data-edit-field="${isEnOrigin ? "trans" : "orig"}" title="${isFinal ? "Doble clic para corregir" : ""}">${esText ? formatCriticalText(esText) : "—"}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAllTurns() {
+      els.feed.querySelectorAll(".turn-row").forEach((r) => r.remove());
+      for (const msg of turnHistory.values()) {
+        const row = document.createElement("div");
+        row.id = `turn-${msg.id}`;
+        renderTurnRow(row, msg);
+        els.feed.appendChild(row);
+      }
+      els.feed.scrollTop = els.feed.scrollHeight;
+    }
+
+    function upsertTurnRow(msg) {
+      if (els.emptyState) {
+        els.emptyState.style.display = "none";
+      }
+      const prevMsg = turnHistory.get(msg.id);
+      if (prevMsg && prevMsg.detected_lang === msg.detected_lang) {
+        if (msg.detected_lang === "en" && !msg.es_text && prevMsg.es_text) msg.es_text = prevMsg.es_text;
+        if (msg.detected_lang === "es" && !msg.en_text && prevMsg.en_text) msg.en_text = prevMsg.en_text;
+      }
+      turnHistory.set(msg.id, msg);
+
+      let row = document.getElementById(`turn-${msg.id}`);
+      const isEnOrigin = msg.detected_lang === "en";
+      const origText = (isEnOrigin ? (msg.en_text || "") : (msg.es_text || "")).trim();
+      const transText = (isEnOrigin ? (msg.es_text || "") : (msg.en_text || "")).trim();
+      const origLangTag = isEnOrigin ? "EN" : "ES";
+      const view = els.columnView.value;
+
+      if (msg.type === "partial" && row && row.dataset.lang === origLangTag && row.dataset.view === view) {
+        const origEl = row.querySelector('[data-role="orig-text"]');
+        const transEl = row.querySelector('[data-role="trans-text"]');
+        if (origEl && (transEl || !transText)) {
+          origEl.classList.toggle("muted-dash", !origText);
+          origEl.innerHTML = origText ? formatCriticalText(origText) : "—";
+          if (transEl) {
+            transEl.classList.toggle("muted-dash", !transText);
+            transEl.innerHTML = transText ? formatCriticalText(transText) : (view === "orig_trans" ? "Sin traducir" : "—");
+          }
+          els.feed.scrollTop = els.feed.scrollHeight;
+          return;
+        }
+      }
+
+      if (!row) {
+        row = document.createElement("div");
+        row.id = `turn-${msg.id}`;
+        els.feed.appendChild(row);
+      }
+      renderTurnRow(row, msg);
+      els.feed.scrollTop = els.feed.scrollHeight;
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function formatCriticalText(str) {
+      const escaped = escapeHtml(str);
+      const pattern = /(\$\d+(?:[.,]\d{1,2})?|\b\d{1,2}:\d{2}(?:\s?(?:AM|PM|a\.?\s?m\.?|p\.?\s?m\.?))?|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|\b\d+(?:[.,]\d+)?\s?(?:mg|mcg|ml|mL|g|cc|oz|lbs?|kg|°F|°C|%)\b|\b\d{3,}(?:-\d+)*\b)/gi;
+      return escaped.replace(pattern, '<span class="crit-num">$1</span>');
+    }
+
+    function connectWebSocket() {
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      ws = new WebSocket(`${proto}://${location.host}/ws`);
+
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ action: "update_config", config: getConfigFromUI() }));
+      };
+
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.type === "status") {
+          els.statusText.textContent = msg.message || "";
+          els.statusDot.className = `dot ${msg.state || ""}`;
+          setRunButton(Boolean(msg.running));
+          if (msg.state !== "error") {
+            els.errorText.textContent = "";
+          }
+        } else if (msg.type === "level") {
+          const pct = Math.min(100, Math.round((msg.level || 0) * 100));
+          els.levelFill.style.width = `${pct}%`;
+        } else if (msg.type === "partial" || msg.type === "final") {
+          if (typeof msg.stt_ms === "number") {
+            if (els.engineMode.value === "gemini") {
+              els.latencyText.textContent = `⚡ Gemini: ${msg.stt_ms} ms`;
+            } else {
+              const tradPart = msg.translate_ms ? ` · Trad: ${msg.translate_ms} ms` : "";
+              els.latencyText.textContent = `⚡ Voz: ${msg.stt_ms} ms${tradPart}`;
+            }
+          }
+          upsertTurnRow(msg);
+        } else if (msg.type === "trans_update") {
+          if (typeof msg.translate_ms === "number" && msg.translate_ms > 0) {
+            const vPart = (els.latencyText.textContent || "").split("·")[0].trim() || "⚡ Voz: -";
+            els.latencyText.textContent = `${vPart} · Trad: ${msg.translate_ms} ms`;
+          }
+          const existing = turnHistory.get(msg.id);
+          if (existing) {
+            if (msg.detected_lang === "en") existing.es_text = msg.es_text || existing.es_text;
+            else existing.en_text = msg.en_text || existing.en_text;
+            const row = document.getElementById(`turn-${msg.id}`);
+            const view = els.columnView.value;
+            const transText = (existing.detected_lang === "en" ? (existing.es_text || "") : (existing.en_text || "")).trim();
+            if (row && row.dataset.view === view) {
+              const transEl = row.querySelector('[data-role="trans-text"]');
+              if (transEl) {
+                transEl.classList.toggle("muted-dash", !transText);
+                transEl.innerHTML = transText ? formatCriticalText(transText) : (view === "orig_trans" ? "Sin traducir" : "—");
+                els.feed.scrollTop = els.feed.scrollHeight;
+              } else if (transText) {
+                renderTurnRow(row, existing);
+              }
+            }
+          }
+        } else if (msg.type === "boost") {
+          const existing = turnHistory.get(msg.id);
+          if (existing) {
+            existing.en_text = msg.en_text || existing.en_text;
+            existing.es_text = msg.es_text || existing.es_text;
+            existing.boosted = true;
+            const row = document.getElementById(`turn-${msg.id}`);
+            if (row) renderTurnRow(row, existing);
+          }
+        } else if (msg.type === "error") {
+          els.errorText.textContent = msg.message || "Error inesperado";
+        }
+      };
+
+      ws.onclose = () => {
+        setRunButton(false);
+        setTimeout(() => {
+          if (!document.hidden) connectWebSocket();
+        }, 1200);
+      };
+    }
+
+    function pushConfig() {
+      saveSettingsLocal();
+      applyColumnView();
+      toggleApiBox();
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ action: "update_config", config: getConfigFromUI() }));
+      }
+    }
+
+    els.toggleRunBtn.addEventListener("click", () => {
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      saveSettingsLocal();
+      if (isRunning) {
+        ws.send(JSON.stringify({ action: "stop" }));
+      } else {
+        els.errorText.textContent = "";
+        ws.send(JSON.stringify({ action: "start", config: getConfigFromUI() }));
+      }
+    });
+
+    els.engineMode.addEventListener("change", () => {
+      const mode = els.engineMode.value;
+      if ((mode === "gemini" && !els.geminiApiKey.value.trim()) || (mode === "api" && !els.apiKey.value.trim())) {
+        els.settingsPanel.classList.add("open");
+      }
+      pushConfig();
+    });
+
+    [
+      els.audioSource,
+      els.domainSelect,
+      els.learningEnabled,
+      els.translationMode,
+      els.columnView,
+      els.localTranslator,
+      els.aiBoostProvider,
+      els.loopbackDevice,
+      els.micDevice,
+      els.enLabel,
+      els.esLabel,
+      els.contextPrompt,
+      els.geminiApiKey,
+      els.geminiModel,
+      els.apiBaseUrl,
+      els.apiKey,
+      els.apiSttModel,
+      els.apiTranslateModel,
+    ].forEach((el) => el.addEventListener("change", pushConfig));
+
+    els.silenceMs.addEventListener("input", () => {
+      els.silenceMsVal.textContent = els.silenceMs.value;
+      pushConfig();
+    });
+
+    document.querySelectorAll("[data-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (btn.dataset.preset === "openai") {
+          els.apiBaseUrl.value = "https://api.openai.com/v1";
+          els.apiSttModel.value = "whisper-1";
+          els.apiTranslateModel.value = "gpt-4o-mini";
+        } else if (btn.dataset.preset === "groq") {
+          els.apiBaseUrl.value = "https://api.groq.com/openai/v1";
+          els.apiSttModel.value = "whisper-large-v3-turbo";
+          els.apiTranslateModel.value = "openai/gpt-oss-20b";
+        }
+        pushConfig();
+      });
+    });
+
+    els.saveConfigBtn.addEventListener("click", async () => {
+      pushConfig();
+      const ok = await persistConfigToServer();
+      els.configSaveStatus.textContent = ok
+        ? "✅ Configuración y API keys guardadas en disco"
+        : "⚠️ Guardado solo en navegador";
+    });
+
+    els.testApiBtn.addEventListener("click", async () => {
+      els.configSaveStatus.textContent = "⏳ Guardando y probando Gemini / Groq...";
+      els.testApiBtn.disabled = true;
+      try {
+        pushConfig();
+        await persistConfigToServer();
+        const resp = await fetch("/api/test_boost", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(getConfigFromUI()),
+        });
+        const data = await resp.json();
+        const fmt = (name, r) => {
+          if (!r || !r.configured) return `${name}: sin clave`;
+          return r.ok ? `${name}: ✅ OK (${r.ms} ms)` : `${name}: ❌ ${r.error || "Error"}`;
+        };
+        els.configSaveStatus.textContent = `${fmt("Gemini", data.gemini)} · ${fmt("Groq", data.groq)}`;
+      } catch (_) {
+        els.configSaveStatus.textContent = "❌ Error al probar las APIs";
+      } finally {
+        els.testApiBtn.disabled = false;
+      }
+    });
+
+    els.settingsBtn.addEventListener("click", () => {
+      els.settingsPanel.classList.toggle("open");
+    });
+
+    els.fontPlusBtn.addEventListener("click", () => {
+      fontSize = Math.min(34, fontSize + 2);
+      applyFontSize();
+    });
+
+    els.fontMinusBtn.addEventListener("click", () => {
+      fontSize = Math.max(13, fontSize - 2);
+      applyFontSize();
+    });
+
+    els.themeBtn.addEventListener("click", () => {
+      document.body.classList.toggle("light");
+      localStorage.setItem("wlk_theme", document.body.classList.contains("light") ? "light" : "dark");
+      updateThemeBtn();
+    });
+
+    els.aiBoostBtn.addEventListener("click", () => {
+      aiBoostEnabled = !aiBoostEnabled;
+      if (aiBoostEnabled) {
+        const prov = els.aiBoostProvider.value;
+        const missing =
+          (prov === "gemini" && !els.geminiApiKey.value.trim()) ||
+          (prov === "groq" && !els.apiKey.value.trim());
+        if (missing) {
+          els.settingsPanel.classList.add("open");
+          els.errorText.textContent =
+            prov === "gemini"
+              ? "Ingresa tu Gemini API Key en Config para activar el Refuerzo IA."
+              : "Ingresa tu API Key de Groq u OpenAI en Config para activar el Refuerzo IA.";
+        }
+      } else {
+        els.errorText.textContent = "";
+      }
+      pushConfig();
+    });
+
+    els.clearBtn.addEventListener("click", () => {
+      turnHistory.clear();
+      els.feed.querySelectorAll(".turn-row").forEach((r) => r.remove());
+      if (els.emptyState) els.emptyState.style.display = "block";
+    });
+
+    els.exportBtn.addEventListener("click", () => {
+      const finals = Array.from(turnHistory.values()).filter((t) => t.type === "final");
+      if (!finals.length) return;
+      const lines = finals.map((t) => {
+        const langTag = `(${t.detected_lang.toUpperCase()})`;
+        const speakerHeader = (t.speaker || "").includes(langTag) ? t.speaker : `${t.speaker} ${langTag}`;
+        return `[${t.timestamp}] ${speakerHeader}\n  EN: ${t.en_text}\n  ES: ${t.es_text}\n`;
+      });
+      const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `interpretacion_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.txt`;
+      a.click();
+    });
+
+    // --- Adaptive Memory & 1-click Review Actions ---
+    let memorySummary = { pending: [], phrases: [], terms: [], auto_vocab_total: 0, auto_vocab_active: 0, top_vocab: [] };
+    let activeMemoryTab = "pending";
+
+    function updateMemoryCounters(summary) {
+      if (!summary) return;
+      memorySummary = summary;
+      const pCount = (summary.pending || []).length;
+      const phCount = (summary.phrases || []).length;
+      const tCount = (summary.terms || []).length;
+      els.pendingCountBadge.textContent = String(pCount);
+      els.pendingCountBadge.classList.toggle("empty", pCount === 0);
+      els.tabPendingCount.textContent = String(pCount);
+      els.tabPhrasesCount.textContent = String(phCount);
+      els.tabTermsCount.textContent = String(tCount);
+      els.memoryStatsText.textContent =
+        `${phCount} frases aprobadas · ${tCount} términos · ${summary.auto_vocab_active || 0} palabras aprendidas (3+ llamadas)`;
+      if (els.memoryModal.classList.contains("open")) {
+        renderMemoryModalBody();
+      }
+    }
+
+    async function refreshMemorySummary() {
+      try {
+        const resp = await fetch("/api/memory");
+        if (resp.ok) {
+          updateMemoryCounters(await resp.json());
+        }
+      } catch (_) {}
+    }
+
+    function turnParts(msg) {
+      const srcLang = msg.detected_lang === "es" ? "es" : "en";
+      const tgtLang = srcLang === "en" ? "es" : "en";
+      const sourceText = srcLang === "en" ? (msg.en_text || "") : (msg.es_text || "");
+      const targetText = srcLang === "en" ? (msg.es_text || "") : (msg.en_text || "");
+      return { srcLang, tgtLang, sourceText: sourceText.trim(), targetText: targetText.trim() };
+    }
+
+    async function approveTurn(turnId) {
+      const msg = turnHistory.get(turnId);
+      if (!msg) return;
+      const { srcLang, tgtLang, sourceText, targetText } = turnParts(msg);
+      if (!sourceText || !targetText) return;
+      const resp = await fetch("/api/memory/approve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          source_text: sourceText,
+          target_text: targetText,
+          src_lang: srcLang,
+          tgt_lang: tgtLang,
+          domain: els.domainSelect.value,
+        }),
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        msg._approved = true;
+        msg._flagged = false;
+        const row = document.getElementById(`turn-${turnId}`);
+        if (row) renderTurnRow(row, msg);
+        updateMemoryCounters(data.summary);
+      }
+    }
+
+    async function flagTurn(turnId) {
+      const msg = turnHistory.get(turnId);
+      if (!msg) return;
+      const { srcLang, tgtLang, sourceText, targetText } = turnParts(msg);
+      if (!sourceText) return;
+      const resp = await fetch("/api/memory/flag", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          source_text: sourceText,
+          suggested_target: targetText,
+          src_lang: srcLang,
+          tgt_lang: tgtLang,
+          domain: els.domainSelect.value,
+        }),
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        msg._flagged = true;
+        const row = document.getElementById(`turn-${turnId}`);
+        if (row) renderTurnRow(row, msg);
+        updateMemoryCounters(data.summary);
+      }
+    }
+
+    async function boostTurn(turnId) {
+      const msg = turnHistory.get(turnId);
+      if (!msg) return;
+      const { srcLang, tgtLang, sourceText } = turnParts(msg);
+      if (!sourceText) return;
+      const resp = await fetch("/api/boost", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: turnId,
+          source_text: sourceText,
+          src_lang: srcLang,
+          tgt_lang: tgtLang,
+          domain: els.domainSelect.value,
+        }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        els.errorText.textContent = data.error || "No se pudo pulir con IA.";
+        return;
+      }
+      els.errorText.textContent = "";
+      if (srcLang === "en") msg.es_text = data.translation;
+      else msg.en_text = data.translation;
+      msg.boosted = true;
+      const row = document.getElementById(`turn-${turnId}`);
+      if (row) renderTurnRow(row, msg);
+    }
+
+    function startInlineEdit(turnId, field = "trans") {
+      const msg = turnHistory.get(turnId);
+      if (!msg || msg.type !== "final") return;
+      const row = document.getElementById(`turn-${turnId}`);
+      if (!row) return;
+      const targetEl =
+        row.querySelector(`[data-edit-id="${turnId}"][data-edit-field="${field}"]`) ||
+        row.querySelector(`[data-edit-id="${turnId}"]`);
+      if (!targetEl || targetEl.querySelector("input")) return;
+
+      const { srcLang, sourceText, targetText } = turnParts(msg);
+      const isOrig = field === "orig";
+      const input = document.createElement("input");
+      input.type = "text";
+      input.className = "inline-edit-input";
+      input.value = isOrig ? sourceText : targetText;
+      targetEl.innerHTML = "";
+      targetEl.appendChild(input);
+      input.focus();
+      input.select();
+
+      const commit = async () => {
+        const updated = input.value.trim();
+        if (!updated) {
+          renderTurnRow(row, msg);
+          return;
+        }
+        if (isOrig) {
+          if (srcLang === "en") msg.en_text = updated;
+          else msg.es_text = updated;
+          renderTurnRow(row, msg);
+          return;
+        }
+        if (srcLang === "en") msg.es_text = updated;
+        else msg.en_text = updated;
+        await approveTurn(turnId);
+      };
+
+      input.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          commit();
+        } else if (ev.key === "Escape") {
+          ev.preventDefault();
+          renderTurnRow(row, msg);
+        }
+      });
+      input.addEventListener("blur", () => renderTurnRow(row, msg));
+    }
+
+    els.feed.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-act]");
+      if (!btn) return;
+      const id = btn.dataset.id;
+      if (btn.dataset.act === "approve") approveTurn(id);
+      else if (btn.dataset.act === "flag") flagTurn(id);
+      else if (btn.dataset.act === "boost") boostTurn(id);
+      else if (btn.dataset.act === "edit") startInlineEdit(id, "trans");
+    });
+
+    els.feed.addEventListener("dblclick", (ev) => {
+      const el = ev.target.closest("[data-edit-id]");
+      if (el) startInlineEdit(el.dataset.editId, el.dataset.editField || "trans");
+    });
+
+    function renderMemoryModalBody() {
+      const body = els.memoryBody;
+      body.innerHTML = "";
+
+      if (activeMemoryTab === "pending") {
+        const list = memorySummary.pending || [];
+        if (!list.length) {
+          body.innerHTML = `<div style="color: var(--muted); text-align: center; padding: 24px;">No tienes frases marcadas pendientes. Usa <b>⚑</b> durante la llamada cuando quieras corregir algo al colgar.</div>`;
+          return;
+        }
+        for (const item of list) {
+          const card = document.createElement("div");
+          card.className = "mem-item";
+          card.innerHTML = `
+            <div style="font-size: 11px; color: var(--muted);">Dirección: <b>${item.src_lang.toUpperCase()} → ${item.tgt_lang.toUpperCase()}</b></div>
+            <div class="mem-item-row">
+              <input type="text" class="pend-src" value="${escapeHtml(item.source_text)}" title="Texto original (o recorta a un término)" />
+              <input type="text" class="pend-tgt" value="${escapeHtml(item.suggested_target)}" title="Traducción corregida" />
+            </div>
+            <div class="mem-item-row">
+              <button type="button" data-res="phrase" data-pid="${item.id}" class="btn-primary" style="padding: 5px 10px;">Guardar frase</button>
+              <button type="button" data-res="term" data-pid="${item.id}">Guardar término</button>
+              <button type="button" data-res="discard" data-pid="${item.id}">Descartar</button>
+            </div>
+          `;
+          body.appendChild(card);
+        }
+      } else if (activeMemoryTab === "phrases") {
+        const list = memorySummary.phrases || [];
+        if (!list.length) {
+          body.innerHTML = `<div style="color: var(--muted); text-align: center; padding: 24px;">Aún no hay frases aprobadas. Pulsa <b>✓</b> en cualquier frase correcta o edítala con doble clic.</div>`;
+          return;
+        }
+        for (const ph of list) {
+          const card = document.createElement("div");
+          card.className = "mem-item";
+          card.innerHTML = `
+            <div class="mem-item-row" style="justify-content: space-between;">
+              <span style="font-size: 11px; color: var(--muted);">${ph.src_lang.toUpperCase()} → ${ph.tgt_lang.toUpperCase()} · Usos: <b>${ph.hits}</b></span>
+              <button type="button" data-del-phrase="${ph.id}">Eliminar</button>
+            </div>
+            <div><b>Original:</b> ${escapeHtml(ph.source_text)}</div>
+            <div><b>Traducción:</b> ${escapeHtml(ph.target_text)}</div>
+          `;
+          body.appendChild(card);
+        }
+      } else {
+        const addBox = document.createElement("div");
+        addBox.className = "mem-item";
+        addBox.innerHTML = `
+          <div style="font-weight: 700;">Agregar término o expresión médica/legal al glosario</div>
+          <div class="mem-item-row">
+            <select id="newTermDir">
+              <option value="en-es">EN → ES</option>
+              <option value="es-en">ES → EN</option>
+            </select>
+            <input id="newTermSrc" type="text" placeholder="Término origen (ej: refill)" />
+            <input id="newTermTgt" type="text" placeholder="Traducción exacta (ej: resurtido)" />
+            <button id="addTermBtn" type="button" class="btn-primary" style="padding: 6px 12px;">+ Agregar</button>
+          </div>
+        `;
+        body.appendChild(addBox);
+
+        for (const tm of (memorySummary.terms || [])) {
+          const card = document.createElement("div");
+          card.className = "mem-item";
+          card.innerHTML = `
+            <div class="mem-item-row" style="justify-content: space-between;">
+              <span><b>${escapeHtml(tm.source_term)}</b> → ${escapeHtml(tm.target_term)} <span style="color: var(--muted); font-size: 11px;">(${tm.src_lang.toUpperCase()}→${tm.tgt_lang.toUpperCase()})</span></span>
+              <button type="button" data-del-term="${tm.id}">Eliminar</button>
+            </div>
+          `;
+          body.appendChild(card);
+        }
+
+        const topVocab = memorySummary.top_vocab || [];
+        if (topVocab.length) {
+          const vBox = document.createElement("div");
+          vBox.className = "mem-item";
+          vBox.innerHTML = `
+            <div style="font-weight: 700;">Vocabulario detectado automáticamente en 3+ llamadas</div>
+            <div style="color: var(--muted);">${topVocab.map((v) => `${escapeHtml(v.term)} (${v.call_count})`).join(" · ")}</div>
+          `;
+          body.appendChild(vBox);
+        }
+      }
+    }
+
+    els.memoryBtn.addEventListener("click", async () => {
+      els.memoryModal.classList.add("open");
+      await refreshMemorySummary();
+      renderMemoryModalBody();
+    });
+    els.closeMemoryBtn.addEventListener("click", () => els.memoryModal.classList.remove("open"));
+    els.memoryModal.addEventListener("click", (ev) => {
+      if (ev.target === els.memoryModal) els.memoryModal.classList.remove("open");
+    });
+
+    document.querySelectorAll("[data-mem-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeMemoryTab = btn.dataset.memTab;
+        document.querySelectorAll("[data-mem-tab]").forEach((b) => b.classList.toggle("active", b === btn));
+        renderMemoryModalBody();
+      });
+    });
+
+    els.memoryBody.addEventListener("click", async (ev) => {
+      const resBtn = ev.target.closest("[data-res]");
+      if (resBtn) {
+        const card = resBtn.closest(".mem-item");
+        const resp = await fetch("/api/memory/resolve", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: parseInt(resBtn.dataset.pid, 10),
+            mode: resBtn.dataset.res,
+            source_text: card.querySelector(".pend-src").value,
+            target_text: card.querySelector(".pend-tgt").value,
+          }),
+        });
+        if (resp.ok) updateMemoryCounters((await resp.json()).summary);
+        return;
+      }
+
+      const delPh = ev.target.closest("[data-del-phrase]");
+      if (delPh) {
+        const resp = await fetch(`/api/memory/phrase/${delPh.dataset.delPhrase}`, { method: "DELETE" });
+        if (resp.ok) updateMemoryCounters((await resp.json()).summary);
+        return;
+      }
+
+      const delTm = ev.target.closest("[data-del-term]");
+      if (delTm) {
+        const resp = await fetch(`/api/memory/term/${delTm.dataset.delTerm}`, { method: "DELETE" });
+        if (resp.ok) updateMemoryCounters((await resp.json()).summary);
+        return;
+      }
+
+      if (ev.target && ev.target.id === "addTermBtn") {
+        const dir = document.getElementById("newTermDir").value.split("-");
+        const src = document.getElementById("newTermSrc").value.trim();
+        const tgt = document.getElementById("newTermTgt").value.trim();
+        if (!src || !tgt) return;
+        const resp = await fetch("/api/memory/term", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source_term: src, target_term: tgt, src_lang: dir[0], tgt_lang: dir[1], domain: els.domainSelect.value }),
+        });
+        if (resp.ok) updateMemoryCounters((await resp.json()).summary);
+      }
+    });
+
+    els.reseedMemoryBtn.addEventListener("click", async () => {
+      const resp = await fetch("/api/memory/seed", { method: "POST" });
+      if (resp.ok) {
+        const data = await resp.json();
+        updateMemoryCounters(data.summary);
+      }
+    });
+
+    els.clearMemoryBtn.addEventListener("click", async () => {
+      if (!confirm("¿Seguro que quieres borrar todas las frases aprobadas, términos y vocabulario aprendido?")) return;
+      const resp = await fetch("/api/memory/clear", { method: "POST" });
+      if (resp.ok) updateMemoryCounters((await resp.json()).summary);
+    });
+
+    // Notify backend to shut down when closing the window
+    window.addEventListener("pagehide", () => {
+      navigator.sendBeacon("/api/shutdown", "");
+    });
+
+    loadSettingsLocal();
+    refreshMemorySummary();
+    syncConfigWithServer().then(() => loadDevices()).then(connectWebSocket);
+  </script>
+</body>
+</html>
