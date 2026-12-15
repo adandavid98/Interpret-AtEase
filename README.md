@@ -37,6 +37,9 @@ Descarga desde la pestaña **[Releases](https://github.com/adandavid98/Interpret
 ```powershell
 # 1. Instalar dependencias de compilación sin PyTorch y generar dist/
 powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build_release.ps1
+
+# 2. Publicar un nuevo Release desde la terminal (requiere GitHub CLI `gh` autenticado)
+powershell -NoProfile -ExecutionPolicy Bypass -File packaging\publish_release.ps1 -Tag v1.0.1
 ```
 
 O para ejecutarlo directo en desarrollo local:
