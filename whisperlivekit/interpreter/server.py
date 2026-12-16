@@ -1030,6 +1030,53 @@ def create_app(
                         prev["en_text"] = refined
         return JSONResponse({"ok": True, "translation": refined, "boost_ms": boost_ms})
 
+    @app.post("/api/translate")
+    async def translate_edited(payload: Dict[str, Any] = Body(...)) -> JSONResponse:
+        ctrl: InterpreterController = app.state.controller
+        text = (payload.get("text") or "").strip()
+        if not text:
+            return JSONResponse({"error": "El texto a traducir no puede estar vacío."}, status_code=400)
+        src_lang = "es" if payload.get("src_lang") == "es" else "en"
+        tgt_lang = payload.get("tgt_lang") or ("es" if src_lang == "en" else "en")
+        cfg = dict(ctrl.config)
+
+        cached = ctrl.memory.lookup_exact_phrase(text, src_lang, tgt_lang)
+        if cached is not None:
+            translated = cached
+            translate_ms = 0
+        else:
+            t0 = time.perf_counter()
+            try:
+                translated = await asyncio.to_thread(
+                    ctrl._local_engine.translate_clause,
+                    text,
+                    src_lang,
+                    tgt_lang,
+                    True,
+                    cfg.get("local_translator", "opus"),
+                )
+            except Exception as exc:
+                return JSONResponse(
+                    {"error": f"No se pudo re-traducir localmente: {exc}"},
+                    status_code=503,
+                )
+            translated = ctrl.memory.apply_learned_terms(text, translated, src_lang, tgt_lang)
+            translate_ms = int(round((time.perf_counter() - t0) * 1000))
+
+        turn_id = payload.get("id")
+        if turn_id:
+            for prev in ctrl._last_final_turn.values():
+                if prev.get("id") == turn_id:
+                    prev["original"] = text
+                    if src_lang == "en":
+                        prev["en_text"] = text
+                        prev["es_text"] = translated
+                    else:
+                        prev["es_text"] = text
+                        prev["en_text"] = translated
+
+        return JSONResponse({"ok": True, "translation": translated, "translate_ms": translate_ms})
+
     @app.post("/api/shutdown")
     async def shutdown(immediate: bool = Query(default=False)) -> JSONResponse:
         ctrl: Optional[InterpreterController] = app.state.controller

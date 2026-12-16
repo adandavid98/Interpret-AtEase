@@ -612,6 +612,51 @@
       background: var(--surface);
       color: var(--text);
     }
+    .load-older-bar {
+      display: none;
+      justify-content: center;
+      padding: 10px 14px 4px;
+    }
+    .load-older-btn {
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      color: var(--muted);
+    }
+    .load-older-btn:hover {
+      color: var(--text);
+      border-color: var(--en-accent);
+      background: var(--surface-2);
+    }
+    .jump-live-btn {
+      position: fixed;
+      right: 22px;
+      bottom: 20px;
+      z-index: 45;
+      padding: 9px 15px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--primary);
+      color: #ffffff;
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      box-shadow: 0 10px 26px rgba(2, 6, 23, 0.45);
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(10px);
+      transition: opacity 0.18s, transform 0.18s, visibility 0.18s, background 0.18s;
+    }
+    .jump-live-btn.visible {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0);
+    }
+    .jump-live-btn:hover {
+      background: var(--primary-hover);
+    }
     .mem-badge {
       display: inline-block;
       min-width: 18px;
@@ -950,6 +995,7 @@
     </div>
 
     <main id="feed" class="feed">
+      <div id="loadOlderBar" class="load-older-bar"></div>
       <div id="emptyState" class="empty-state">
         <strong>Listo para interpretar en tiempo real</strong><br />
         1. Selecciona <b>Audio de la llamada (Página web / Navegador)</b> para capturar directamente el audio de tus llamadas web sin extensiones ni cables virtuales.<br />
@@ -958,6 +1004,7 @@
         4. Presiona <b>▶ Iniciar</b> para comenzar (el modo Local es 100% gratuito).
       </div>
     </main>
+    <button id="jumpToLiveBtn" type="button" class="jump-live-btn" title="Volver a los subtítulos en vivo">↓ Volver al vivo</button>
   </div>
 
   <!-- Memory Modal -->
@@ -1029,6 +1076,8 @@
       settingsBtn: document.getElementById("settingsBtn"),
       settingsPanel: document.getElementById("settingsPanel"),
       feed: document.getElementById("feed"),
+      loadOlderBar: document.getElementById("loadOlderBar"),
+      jumpToLiveBtn: document.getElementById("jumpToLiveBtn"),
       emptyState: document.getElementById("emptyState"),
       leftHeaderTitle: document.getElementById("leftHeaderTitle"),
       leftHeaderSub: document.getElementById("leftHeaderSub"),
@@ -1063,8 +1112,49 @@
     let serverGeminiMasked = "";
     let serverApiMasked = "";
     let fontSize = parseInt(localStorage.getItem("wlk_font_size") || "19", 10);
+    const MAX_VISIBLE_TURNS = 250;
+    const SHOW_MORE_STEP = 100;
+    let visibleTurnLimit = MAX_VISIBLE_TURNS;
+    let autoScrollPaused = false;
+    let unreadWhilePaused = 0;
     const turnHistory = new Map();
     const STORAGE_KEY = "wlk_interpreter_settings_v2";
+
+    function isNearFeedBottom() {
+      return (els.feed.scrollHeight - els.feed.scrollTop - els.feed.clientHeight) <= 80;
+    }
+
+    function updateJumpToLiveBtn() {
+      if (!els.jumpToLiveBtn) return;
+      els.jumpToLiveBtn.classList.toggle("visible", autoScrollPaused);
+      els.jumpToLiveBtn.textContent = unreadWhilePaused > 0
+        ? `↓ Volver al vivo (${unreadWhilePaused} nuevos)`
+        : "↓ Volver al vivo";
+    }
+
+    function scrollFeedIfAllowed(countAsNew = false) {
+      if (!autoScrollPaused) {
+        els.feed.scrollTop = els.feed.scrollHeight;
+        return;
+      }
+      if (countAsNew) {
+        unreadWhilePaused += 1;
+        updateJumpToLiveBtn();
+      }
+    }
+
+    function updateLoadOlderBar() {
+      if (!els.loadOlderBar) return;
+      const hiddenCount = Math.max(0, turnHistory.size - visibleTurnLimit);
+      if (hiddenCount <= 0) {
+        els.loadOlderBar.style.display = "none";
+        els.loadOlderBar.innerHTML = "";
+        return;
+      }
+      const step = Math.min(SHOW_MORE_STEP, hiddenCount);
+      els.loadOlderBar.style.display = "flex";
+      els.loadOlderBar.innerHTML = `<button type="button" class="load-older-btn">⬆ Mostrar ${step} turnos anteriores (${hiddenCount} ocultos · Exportar incluye los ${turnHistory.size} turnos)</button>`;
+    }
 
     function applyFontSize() {
       document.documentElement.style.setProperty("--font-size", `${fontSize}px`);
@@ -1483,15 +1573,21 @@
       `;
     }
 
-    function renderAllTurns() {
+    function renderAllTurns(preserveScroll = false) {
       els.feed.querySelectorAll(".turn-row").forEach((r) => r.remove());
-      for (const msg of turnHistory.values()) {
+      const allTurns = Array.from(turnHistory.values());
+      const startIdx = Math.max(0, allTurns.length - visibleTurnLimit);
+      for (let i = startIdx; i < allTurns.length; i += 1) {
+        const msg = allTurns[i];
         const row = document.createElement("div");
         row.id = `turn-${msg.id}`;
         renderTurnRow(row, msg);
         els.feed.appendChild(row);
       }
-      els.feed.scrollTop = els.feed.scrollHeight;
+      updateLoadOlderBar();
+      if (!preserveScroll) {
+        scrollFeedIfAllowed(false);
+      }
     }
 
     function upsertTurnRow(msg) {
@@ -1522,18 +1618,30 @@
             transEl.classList.toggle("muted-dash", !transText);
             transEl.innerHTML = transText ? formatCriticalText(transText) : (view === "orig_trans" ? "Sin traducir" : "—");
           }
-          els.feed.scrollTop = els.feed.scrollHeight;
+          scrollFeedIfAllowed(false);
           return;
         }
       }
 
+      const isNewTurn = !row;
       if (!row) {
         row = document.createElement("div");
         row.id = `turn-${msg.id}`;
         els.feed.appendChild(row);
       }
       renderTurnRow(row, msg);
-      els.feed.scrollTop = els.feed.scrollHeight;
+
+      if (isNewTurn) {
+        if (!autoScrollPaused) {
+          const domRows = els.feed.querySelectorAll(".turn-row");
+          const overflow = domRows.length - visibleTurnLimit;
+          for (let i = 0; i < overflow; i += 1) {
+            domRows[i].remove();
+          }
+        }
+        updateLoadOlderBar();
+      }
+      scrollFeedIfAllowed(isNewTurn || msg.type === "final");
     }
 
     function escapeHtml(str) {
@@ -1597,7 +1705,7 @@
               if (transEl) {
                 transEl.classList.toggle("muted-dash", !transText);
                 transEl.innerHTML = transText ? formatCriticalText(transText) : (view === "orig_trans" ? "Sin traducir" : "—");
-                els.feed.scrollTop = els.feed.scrollHeight;
+                scrollFeedIfAllowed(false);
               } else if (transText) {
                 renderTurnRow(row, existing);
               }
@@ -1772,8 +1880,43 @@
 
     els.clearBtn.addEventListener("click", () => {
       turnHistory.clear();
+      visibleTurnLimit = MAX_VISIBLE_TURNS;
+      autoScrollPaused = false;
+      unreadWhilePaused = 0;
       els.feed.querySelectorAll(".turn-row").forEach((r) => r.remove());
+      updateLoadOlderBar();
+      updateJumpToLiveBtn();
       if (els.emptyState) els.emptyState.style.display = "block";
+    });
+
+    els.feed.addEventListener("scroll", () => {
+      if (isNearFeedBottom()) {
+        if (autoScrollPaused || unreadWhilePaused > 0) {
+          autoScrollPaused = false;
+          unreadWhilePaused = 0;
+          updateJumpToLiveBtn();
+        }
+      } else if (!autoScrollPaused) {
+        autoScrollPaused = true;
+        updateJumpToLiveBtn();
+      }
+    }, { passive: true });
+
+    els.jumpToLiveBtn.addEventListener("click", () => {
+      autoScrollPaused = false;
+      unreadWhilePaused = 0;
+      updateJumpToLiveBtn();
+      els.feed.scrollTo({ top: els.feed.scrollHeight, behavior: "smooth" });
+    });
+
+    els.loadOlderBar.addEventListener("click", (ev) => {
+      const btn = ev.target.closest(".load-older-btn");
+      if (!btn) return;
+      const prevHeight = els.feed.scrollHeight;
+      const prevTop = els.feed.scrollTop;
+      visibleTurnLimit += SHOW_MORE_STEP;
+      renderAllTurns(true);
+      els.feed.scrollTop = prevTop + (els.feed.scrollHeight - prevHeight);
     });
 
     els.exportBtn.addEventListener("click", () => {
@@ -1910,6 +2053,35 @@
       if (row) renderTurnRow(row, msg);
     }
 
+    async function retranslateEditedTurn(turnId, updatedText, srcLang) {
+      const msg = turnHistory.get(turnId);
+      if (!msg || els.translationMode.value !== "both") return;
+      try {
+        const resp = await fetch("/api/translate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: turnId,
+            text: updatedText,
+            src_lang: srcLang,
+          }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.translation) {
+          els.errorText.textContent = data.error || "No se pudo re-traducir el subtítulo editado.";
+          return;
+        }
+        els.errorText.textContent = "";
+        if (srcLang === "en") msg.es_text = data.translation;
+        else msg.en_text = data.translation;
+        msg.boosted = false;
+        const row = document.getElementById(`turn-${turnId}`);
+        if (row) renderTurnRow(row, msg);
+      } catch (_) {
+        els.errorText.textContent = "Error al re-traducir el subtítulo editado.";
+      }
+    }
+
     function startInlineEdit(turnId, field = "trans") {
       const msg = turnHistory.get(turnId);
       if (!msg || msg.type !== "final") return;
@@ -1931,16 +2103,23 @@
       input.focus();
       input.select();
 
+      let settled = false;
       const commit = async () => {
+        if (settled) return;
+        settled = true;
         const updated = input.value.trim();
         if (!updated) {
           renderTurnRow(row, msg);
           return;
         }
         if (isOrig) {
+          const changed = updated !== sourceText;
           if (srcLang === "en") msg.en_text = updated;
           else msg.es_text = updated;
           renderTurnRow(row, msg);
+          if (changed && els.translationMode.value === "both") {
+            await retranslateEditedTurn(turnId, updated, srcLang);
+          }
           return;
         }
         if (srcLang === "en") msg.es_text = updated;
@@ -1954,10 +2133,16 @@
           commit();
         } else if (ev.key === "Escape") {
           ev.preventDefault();
+          settled = true;
           renderTurnRow(row, msg);
         }
       });
-      input.addEventListener("blur", () => renderTurnRow(row, msg));
+      input.addEventListener("blur", () => {
+        if (!settled) {
+          settled = true;
+          renderTurnRow(row, msg);
+        }
+      });
     }
 
     els.feed.addEventListener("click", (ev) => {

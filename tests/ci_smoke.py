@@ -126,6 +126,8 @@ def main() -> None:
                 ui = client.get("/")
                 assert ui.status_code == 200 and "Interpret-AtEase" in ui.text
                 assert 'data-edit-field="orig"' in ui.text
+                assert 'id="jumpToLiveBtn"' in ui.text and 'id="loadOlderBar"' in ui.text
+                assert "MAX_VISIBLE_TURNS" in ui.text and "/api/translate" in ui.text
                 assert client.get("/favicon.png").status_code == 200
 
                 # Masked API keys & non-destructive blank saves
@@ -157,6 +159,34 @@ def main() -> None:
                     headers={"Origin": "http://127.0.0.1:8765"},
                 )
                 assert client.get("/api/config").json()["has_gemini_key"] is False
+
+                # Retranslate endpoint checks (validation, origin guard, cached phrase)
+                assert client.post(
+                    "/api/translate",
+                    json={"text": "   ", "src_lang": "en"},
+                    headers={"Origin": "http://127.0.0.1:8765"},
+                ).status_code == 400
+                assert client.post(
+                    "/api/translate",
+                    json={"text": "Good morning doctor", "src_lang": "en"},
+                    headers={"Origin": "https://evil.example"},
+                ).status_code == 403
+                assert client.post(
+                    "/api/memory/approve",
+                    json={
+                        "source_text": "Take one tablet daily",
+                        "target_text": "Tome una tableta al día",
+                        "src_lang": "en",
+                        "tgt_lang": "es",
+                    },
+                    headers={"Origin": "http://127.0.0.1:8765"},
+                ).status_code == 200
+                r_tr = client.post(
+                    "/api/translate",
+                    json={"text": "Take one tablet daily", "src_lang": "en"},
+                    headers={"Origin": "http://127.0.0.1:8765"},
+                )
+                assert r_tr.status_code == 200 and r_tr.json()["translation"] == "Tome una tableta al día"
 
                 # Origin protection blocks untrusted cross-origin POST/WS
                 r_evil = client.post("/api/shutdown?immediate=true", headers={"Origin": "https://evil.example"})
