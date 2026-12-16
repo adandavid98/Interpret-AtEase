@@ -1,5 +1,7 @@
 # Interpret-AtEase
 
+> 🌐 **Página oficial y descarga directa:** **[interpretatease.vercel.app](https://interpretatease.vercel.app)**
+
 **Intérprete bilingüe en tiempo real (Inglés ⇄ Español)** diseñado para intérpretes médicos, legales, escolares, de enfermería, emergencias 911 y seguros en Estados Unidos.
 
 Captura directamente el audio de tus llamadas web o apps en Windows (WASAPI loopback + micrófono) y muestra subtítulos en streaming palabra por palabra con traducción simultánea en pantalla dividida — **100% local y gratuito**, con **Refuerzo IA** selectivo opcional (Groq / Gemini) y memoria adaptativa.

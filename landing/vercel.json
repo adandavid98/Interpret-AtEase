@@ -1,0 +1,31 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "cleanUrls": true,
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "X-Frame-Options", "value": "SAMEORIGIN" }
+      ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/download/setup",
+      "destination": "https://github.com/adandavid98/Interpret-AtEase/releases/latest/download/Interpret-AtEase-Setup.exe",
+      "permanent": false
+    },
+    {
+      "source": "/download/portable",
+      "destination": "https://github.com/adandavid98/Interpret-AtEase/releases/latest/download/Interpret-AtEase-Portable-Win64.zip",
+      "permanent": false
+    },
+    {
+      "source": "/download/models",
+      "destination": "https://github.com/adandavid98/Interpret-AtEase/releases/download/models-v1/models-pack-v1.zip",
+      "permanent": false
+    }
+  ]
+}

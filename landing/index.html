@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interpret-AtEase — Intérprete bilingüe en tiempo real (EN ⇄ ES) para Windows</title>
+  <meta
+    name="description"
+    content="Subtítulos palabra por palabra y traducción bidireccional en vivo Inglés ⇄ Español para intérpretes médicos, legales, escolares y 911. 100% local, gratis y privado."
+  />
+  <meta property="og:title" content="Interpret-AtEase — Intérprete EN ⇄ ES en tiempo real" />
+  <meta
+    property="og:description"
+    content="Captura el audio de tus llamadas web en Windows y obtén subtítulos y traducción en vivo 100% local y gratis."
+  />
+  <meta property="og:image" content="https://interpretatease.vercel.app/assets/logo.png" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="shortcut icon" href="/favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <header class="nav">
+    <div class="container nav-inner">
+      <a href="#top" class="brand">
+        <img src="/assets/logo.png" alt="Interpret-AtEase logo" width="34" height="34" />
+        <span>Interpret-AtEase</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Navegación principal">
+        <a href="#funciones" data-i18n="nav_features">Funciones</a>
+        <a href="#especialidades" data-i18n="nav_domains">Especialidades</a>
+        <a href="#descargas" data-i18n="nav_downloads">Descargas</a>
+        <a href="#inicio-rapido" data-i18n="nav_quickstart">Cómo empezar</a>
+        <a href="#faq" data-i18n="nav_faq">FAQ</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button type="button" class="icon-btn" id="langBtn" aria-label="Switch language">
+          🌐 <span id="langLabel">EN</span>
+        </button>
+        <button type="button" class="icon-btn" id="themeBtn" aria-label="Toggle theme">
+          <span id="themeIcon">☀️</span> <span id="themeLabel" data-i18n="theme_light">Claro</span>
+        </button>
+        <a
+          href="https://github.com/adandavid98/Interpret-AtEase"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="icon-btn"
+        >GitHub</a>
+        <a
+          href="https://github.com/adandavid98/Interpret-AtEase/releases/latest/download/Interpret-AtEase-Setup.exe"
+          class="btn btn-primary btn-sm js-download"
+          data-asset="setup"
+          download="Interpret-AtEase-Setup.exe"
+          data-i18n="nav_cta"
+        >Descargar .exe</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="pill-badge">
+            <span class="dot-live" aria-hidden="true"></span>
+            <span id="heroReleasePill" data-i18n="hero_badge">v1.0.0 · Windows 64-bit · 100% Local y Gratis</span>
+          </div>
+
+          <h1 data-i18n="hero_title_html">
+            Intérprete <span class="gradient-text">Inglés ⇄ Español</span> en tiempo real, palabra por palabra.
+          </h1>
+
+          <p class="hero-copy" data-i18n="hero_sub">
+            Diseñado para intérpretes profesionales de llamadas médicas, legales, escolares, enfermería, seguros y 911 en EE. UU. Captura directamente el audio de tu navegador o app de llamadas en Windows y muestra subtítulos y traducción en pantalla dividida sin costo por horas.
+          </p>
+
+          <div class="hero-ctas">
+            <a
+              href="https://github.com/adandavid98/Interpret-AtEase/releases/latest/download/Interpret-AtEase-Setup.exe"
+              class="btn btn-primary btn-lg js-download"
+              data-asset="setup"
+              download="Interpret-AtEase-Setup.exe"
+            >
+              <span>⬇ <span data-i18n="cta_setup">Descargar Instalador (.exe)</span></span>
+              <span class="btn-sub js-size-setup">109.3 MB</span>
+            </a>
+
+            <a
+              href="https://github.com/adandavid98/Interpret-AtEase/releases/latest/download/Interpret-AtEase-Portable-Win64.zip"
+              class="btn btn-secondary btn-lg js-download"
+              data-asset="portable"
+              download="Interpret-AtEase-Portable-Win64.zip"
+            >
+              <span>📦 <span data-i18n="cta_portable">Versión Portable (.zip)</span></span>
+              <span class="btn-sub js-size-portable">161.2 MB</span>
+            </a>
+          </div>
+
+          <div class="trust-row">
+            <span class="trust-item"><span class="trust-check">✓</span> <span data-i18n="trust_1">100% offline tras el primer inicio</span></span>
+            <span class="trust-item"><span class="trust-check">✓</span> <span data-i18n="trust_2">Apto HIPAA (anonimización PII)</span></span>
+            <span class="trust-item"><span class="trust-check">✓</span> <span data-i18n="trust_3">Sin cables virtuales ni Python</span></span>
+          </div>
+        </div>
+
+        <div class="studio-window" aria-label="Vista previa interactiva de Interpret-AtEase">
+          <div class="studio-titlebar">
+            <div class="studio-title-left">
+              <img src="/assets/logo.png" alt="" width="18" height="18" />
+              <span>Interpret-AtEase — Studio EN ⇄ ES</span>
+            </div>
+            <button type="button" class="replay-btn" id="replayDemoBtn" data-i18n="demo_replay">↻ Repetir demo</button>
+          </div>
+
+          <div class="studio-controls">
+            <span class="chip chip-stop">■ Escuchando llamada</span>
+            <span class="chip">🔊 Audio del navegador (WASAPI)</span>
+            <span class="chip">⚡ Local Streaming (Zipformer)</span>
+            <span class="chip chip-ai">✨ Refuerzo IA: Anonimizado</span>
+          </div>
+
+          <div class="studio-status">
+            <div class="status-pills">
+              <span class="pill-hipaa">🔒 100% Privado / HIPAA-conscious</span>
+              <span data-i18n="demo_profile">Perfil: Auto (Médico / Farmacia)</span>
+            </div>
+            <span class="pill-lat">⚡ Voz: 78 ms · Trad: 42 ms</span>
+          </div>
+
+          <div class="studio-split">
+            <div class="studio-col">
+              <div class="col-head en">
+                <span>🎙️ Subtítulo captado (Original)</span>
+                <span>EN ⇄ ES</span>
+              </div>
+
+              <div class="turn-card">
+                <div class="turn-meta">
+                  <span class="tag-speaker">Proveedor (EN)</span>
+                  <span class="tag-fix">Rx: paracetamol ✓</span>
+                </div>
+                <div id="demoEnOrig"></div>
+              </div>
+
+              <div class="turn-card es">
+                <div class="turn-meta">
+                  <span class="tag-speaker es">Cliente (ES)</span>
+                  <span class="tag-fix">Dialecto: calentura ✓</span>
+                </div>
+                <div id="demoEsOrig"></div>
+              </div>
+            </div>
+
+            <div class="studio-col">
+              <div class="col-head tr">
+                <span>🌐 Traducción en vivo</span>
+                <span>Opus-MT int8</span>
+              </div>
+
+              <div class="turn-card tr-card">
+                <div class="turn-meta">
+                  <span>TRADUCCIÓN → ES</span>
+                  <span>✓ · ⚑ · ✎</span>
+                </div>
+                <div id="demoEnTr"></div>
+              </div>
+
+              <div class="turn-card tr-card">
+                <div class="turn-meta">
+                  <span>TRADUCCIÓN → EN</span>
+                  <span>✓ · ⚑ · ✎</span>
+                </div>
+                <div id="demoEsTr"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="metrics" aria-label="Métricas clave">
+      <div class="container metrics-grid">
+        <div class="metric-card">
+          <div class="metric-val">&lt; 100 ms</div>
+          <div class="metric-lbl" data-i18n="m1_lbl">Streaming Zipformer palabra por palabra</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-val">660+</div>
+          <div class="metric-lbl" data-i18n="m2_lbl">Términos médicos, dialectos y medicamentos</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-val">$0 / mes</div>
+          <div class="metric-lbl" data-i18n="m3_lbl">Sin límites de horas en turnos de 8h+</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-val">HIPAA-safe</div>
+          <div class="metric-lbl" data-i18n="m4_lbl">100% local o refuerzo IA con PII enmascarado</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="funciones" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow" data-i18n="feat_eyebrow">ARQUITECTURA PARA INTÉRPRETES</div>
+          <h2 data-i18n="feat_title">Todo pensado para responder al instante en llamadas reales</h2>
+          <p class="section-sub" data-i18n="feat_sub">
+            Sin esperas de bloques largos ni latencia acumulada al final del turno. Subtítulos y traducción corren desacoplados para mantener el ritmo de una conversación médica o legal.
+          </p>
+        </div>
+
+        <div class="bento">
+          <article class="card">
+            <div class="card-icon">⚡</div>
+            <h3 data-i18n="f1_t">Subtítulos streaming sin cortes</h3>
+            <p data-i18n="f1_d">Doble decodificador Zipformer EN/ES con pausa inteligente de idioma para ahorrar CPU y capturar frases o disclaimers médicos completos.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">🎧</div>
+            <h3 data-i18n="f2_t">Captura directa de llamadas web</h3>
+            <p data-i18n="f2_d">Escucha el audio de tu navegador o app en Windows mediante WASAPI loopback + tu micrófono, sin instalar VB-Cable ni extensiones.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">🛡️</div>
+            <h3 data-i18n="f3_t">Refuerzo IA selectivo y anónimo</h3>
+            <p data-i18n="f3_d">Activa Groq o Gemini solo como respaldo manteniendo el motor local principal. Enmascara nombres, teléfonos, fechas e IDs antes de enviar texto.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">🧠</div>
+            <h3 data-i18n="f4_t">Memoria adaptativa en vivo</h3>
+            <p data-i18n="f4_d">Aprueba (✓), marca (⚑) o edita con doble clic tanto el subtítulo original como la traducción en SQLite + FTS5 y exporta la sesión a .txt.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">🪟</div>
+            <h3 data-i18n="f5_t">App Studio sin distracciones</h3>
+            <p data-i18n="f5_d">Se abre como ventana dedicada desde tu escritorio, con vista Lado a Lado o por Hablantes, modo Claro/Oscuro y tamaño de fuente ajustable.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">📝</div>
+            <h3 data-i18n="f6_t">Logs rotativos sin PHI</h3>
+            <p data-i18n="f6_d">Diagnóstico técnico automático en %LOCALAPPDATA%\WhisperLiveKit\interpreter.log (2 MB × 3 respaldos) sin almacenar conversaciones privadas.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="especialidades" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow" data-i18n="dom_eyebrow">COBERTURA ESPECIALIZADA</div>
+          <h2 data-i18n="dom_title">Detección automática del contexto de la llamada</h2>
+          <p class="section-sub" data-i18n="dom_sub">
+            No necesitas cambiar perfiles manualmente al contestar: el sistema identifica automáticamente la terminología según avanza la conversación.
+          </p>
+        </div>
+
+        <div class="domains-wrap">
+          <div class="domain-chips">
+            <div class="domain-item">
+              <strong>🩺 <span data-i18n="d1_t">Consultas médicas y síntomas</span></strong>
+              <span data-i18n="d1_d">Diagnósticos, alergias, dosis, signos vitales, consentimientos y procedimientos clínicos.</span>
+            </div>
+            <div class="domain-item">
+              <strong>💊 <span data-i18n="d2_t">Enfermería y farmacia</span></strong>
+              <span data-i18n="d2_d">Posología, vías de administración, efectos secundarios y altas hospitalarias.</span>
+            </div>
+            <div class="domain-item">
+              <strong>🚨 <span data-i18n="d3_t">Emergencias 911 y despacho</span></strong>
+              <span data-i18n="d3_d">Respuestas rápidas ante urgencias médicas, ubicación, respiración y primeros auxilios.</span>
+            </div>
+            <div class="domain-item">
+              <strong>⚖️ <span data-i18n="d4_t">Tribunales y audiencias legales</span></strong>
+              <span data-i18n="d4_d">Juramentos, mociones, derechos, citaciones y términos procesales en corte.</span>
+            </div>
+            <div class="domain-item">
+              <strong>🏫 <span data-i18n="d5_t">Consejería escolar y IEP</span></strong>
+              <span data-i18n="d5_d">Evaluaciones académicas, educación especial, reuniones de padres y conducta.</span>
+            </div>
+            <div class="domain-item">
+              <strong>🛡️ <span data-i18n="d6_t">Seguros médicos y reclamos</span></strong>
+              <span data-i18n="d6_d">Deducibles, copagos, autorizaciones previas, cobertura y facturación.</span>
+            </div>
+          </div>
+
+          <aside class="dialect-box">
+            <div>
+              <div class="eyebrow" data-i18n="dial_eyebrow">HISPANOPARLANTE REAL + FARMACOLOGÍA</div>
+              <h3 style="margin:0 0 8px" data-i18n="dial_title">Comprende dialectos latinos y repara medicamentos</h3>
+              <p class="section-sub" data-i18n="dial_sub">
+                Normalización panhispánica integrada para México, Centroamérica, Caribe, Andina, Cono Sur y Spanglish de EE. UU., más corrector fonético de fármacos.
+              </p>
+            </div>
+
+            <div class="example-row">
+              <div><strong>Dialectos &rarr; Inglés clínico:</strong></div>
+              <code>"traigo calentura, gripa y dolor en la panza" &rarr; fever, flu &amp; stomach pain</code>
+            </div>
+
+            <div class="example-row">
+              <div><strong>Spanglish EE. UU. &rarr; Traducción precisa:</strong></div>
+              <code>"la aseguranza / los biles / aplicación" &rarr; health insurance / bills / application</code>
+            </div>
+
+            <div class="example-row">
+              <div><strong>Reparación fonética Rx:</strong></div>
+              <code>"paracetal / parasitamol" &rarr; paracetamol · acetaminophen · metformin · omeprazole</code>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section id="descargas" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow" data-i18n="dl_eyebrow">DESCARGA DIRECTA DESDE GITHUB RELEASES</div>
+          <h2 data-i18n="dl_title">Elige tu formato para Windows 10 / 11 (64-bit)</h2>
+          <p class="section-sub" data-i18n="dl_sub">
+            Todos los botones descargan los binarios oficiales directamente desde GitHub Releases sin intermediarios ni Python requerido.
+          </p>
+        </div>
+
+        <div class="release-bar">
+          <div class="release-meta">
+            <span class="ver-pill" id="dlVersionTag">v1.0.0</span>
+            <span id="dlReleaseDate" data-i18n="dl_latest_lbl">Última versión estable · Repositorio adandavid98/Interpret-AtEase</span>
+          </div>
+          <a
+            href="https://github.com/adandavid98/Interpret-AtEase/releases"
+            target="_blank"
+            rel="noopener noreferrer"
+            style="color: var(--en-accent); font-weight: 700;"
+            data-i18n="dl_all_releases"
+          >Ver historial de Releases en GitHub &rarr;</a>
+        </div>
+
+        <div class="dl-grid">
+          <article class="dl-card featured">
+            <div>
+              <span class="dl-badge" data-i18n="dl_rec">RECOMENDADO · INSTALADOR</span>
+              <h3>Interpret-AtEase Setup</h3>
+              <div class="dl-file">Interpret-AtEase-Setup.exe</div>
+              <div class="dl-size"><span class="js-size-setup">109.3 MB</span> · SHA-256 GitHub</div>
+              <ul class="dl-list">
+                <li data-i18n="dl1_l1">Instalador nativo de Windows sin permisos de administrador.</li>
+                <li data-i18n="dl1_l2">Crea accesos directos en Escritorio y Menú Inicio con icono oficial.</li>
+                <li data-i18n="dl1_l3">Incluye README.txt y desinstalador limpio.</li>
+              </ul>
+            </div>
+            <a
+              href="https://github.com/adandavid98/Interpret-AtEase/releases/latest/download/Interpret-AtEase-Setup.exe"
+              class="btn btn-primary btn-lg js-download"
+              data-asset="setup"
+              download="Interpret-AtEase-Setup.exe"
+            >⬇ <span data-i18n="dl1_btn">Descargar Instalador (.exe)</span></a>
+          </article>
+
+          <article class="dl-card">
+            <div>
+              <span class="dl-badge alt" data-i18n="dl_port">PORTABLE · SIN INSTALAR</span>
+              <h3>Interpret-AtEase Portable</h3>
+              <div class="dl-file">Interpret-AtEase-Portable-Win64.zip</div>
+              <div class="dl-size"><span class="js-size-portable">161.2 MB</span> · ZIP Win64</div>
+              <ul class="dl-list">
+                <li data-i18n="dl2_l1">Ideal para USB o llevar a otra PC sin instalador.</li>
+                <li data-i18n="dl2_l2">Descomprime en una carpeta fija (ej. C:\Interpret-AtEase).</li>
+                <li data-i18n="dl2_l3">Ejecuta Interpret-AtEase.exe directo; incluye README.txt.</li>
+              </ul>
+            </div>
+            <a
+              href="https://github.com/adandavid98/Interpret-AtEase/releases/latest/download/Interpret-AtEase-Portable-Win64.zip"
+              class="btn btn-secondary btn-lg js-download"
+              data-asset="portable"
+              download="Interpret-AtEase-Portable-Win64.zip"
+            >📦 <span data-i18n="dl2_btn">Descargar Portable (.zip)</span></a>
+          </article>
+
+          <article class="dl-card">
+            <div>
+              <span class="dl-badge muted" data-i18n="dl_mod">MODELOS OFFLINE · AUTOMÁTICO</span>
+              <h3>Offline Models Pack v1</h3>
+              <div class="dl-file">models-pack-v1.zip (tag models-v1)</div>
+              <div class="dl-size"><span class="js-size-models">297.4 MB</span> · Zipformer + Opus-MT</div>
+              <ul class="dl-list">
+                <li data-i18n="dl3_l1">No hace falta bajarlo manualmente: la app lo descarga sola la 1ª vez que pulsas Iniciar.</li>
+                <li data-i18n="dl3_l2">Se guarda una única vez en %LOCALAPPDATA%\WhisperLiveKit\models.</li>
+                <li data-i18n="dl3_l3">Usa este enlace directo solo si deseas copiarlo manualmente a una PC sin internet.</li>
+              </ul>
+            </div>
+            <a
+              href="https://github.com/adandavid98/Interpret-AtEase/releases/download/models-v1/models-pack-v1.zip"
+              class="btn btn-secondary btn-lg js-download"
+              data-asset="models"
+              download="models-pack-v1.zip"
+            >🧠 <span data-i18n="dl3_btn">Descargar Pack de Modelos</span></a>
+          </article>
+        </div>
+
+        <div class="short-links">
+          <strong data-i18n="short_lbl">Enlaces cortos directos en Vercel:</strong>
+          <a href="/download/setup"><code>interpretatease.vercel.app/download/setup</code></a>
+          <a href="/download/portable"><code>interpretatease.vercel.app/download/portable</code></a>
+          <a href="/download/models"><code>interpretatease.vercel.app/download/models</code></a>
+        </div>
+      </div>
+    </section>
+
+    <section id="inicio-rapido" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow" data-i18n="qs_eyebrow">EN MENOS DE 2 MINUTOS</div>
+          <h2 data-i18n="qs_title">Cómo empezar a interpretar hoy</h2>
+        </div>
+
+        <div class="steps-grid">
+          <article class="card">
+            <div class="step-num">1</div>
+            <h3 data-i18n="s1_t">Descarga e instala</h3>
+            <p data-i18n="s1_d">Ejecuta Interpret-AtEase-Setup.exe (o descomprime la versión portable) y abre el acceso directo Interpret-AtEase.</p>
+          </article>
+
+          <article class="card">
+            <div class="step-num">2</div>
+            <h3 data-i18n="s2_t">Pulsa Iniciar una vez</h3>
+            <p data-i18n="s2_d">En el primer arranque en modo Local Streaming descargará models-pack-v1.zip una única vez; luego abrirá instantáneo sin internet.</p>
+          </article>
+
+          <article class="card">
+            <div class="step-num">3</div>
+            <h3 data-i18n="s3_t">Atiende tus llamadas en vivo</h3>
+            <p data-i18n="s3_d">Selecciona el audio del navegador o micrófono y lee subtítulos + traducción en tiempo real mientras apruebas o editas términos.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow">FAQ</div>
+          <h2 data-i18n="faq_title">Preguntas frecuentes</h2>
+        </div>
+
+        <div class="faq-list">
+          <div class="faq-item open">
+            <button type="button" class="faq-q" aria-expanded="true">
+              <span data-i18n="q1">¿De verdad funciona 100% gratis y sin internet durante un turno de 8 horas?</span>
+              <span class="chev">+</span>
+            </button>
+            <div class="faq-a" data-i18n="a1">
+              Sí. Tras descargar los modelos locales una sola vez (o automáticamente en el primer inicio), tanto la transcripción con Zipformer como la traducción con Opus-MT int8 corren localmente en tu CPU sin cuotas ni límite de minutos.
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-q" aria-expanded="false">
+              <span data-i18n="q2">¿Se descargan los modelos cada vez que abro la aplicación?</span>
+              <span class="chev">+</span>
+            </button>
+            <div class="faq-a" data-i18n="a2">
+              No. Se descargan una única vez a %LOCALAPPDATA%\WhisperLiveKit\models. En los siguientes inicios verifica los archivos locales y arranca directo offline.
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-q" aria-expanded="false">
+              <span data-i18n="q3">¿Qué pasa con la privacidad (HIPAA) si activo el Refuerzo IA opcional?</span>
+              <span class="chev">+</span>
+            </button>
+            <div class="faq-a" data-i18n="a3">
+              El modo predeterminado es 100% local y nunca envía audio ni texto fuera de tu PC. Si decides activar Refuerzo IA (Groq o Gemini API), el sistema nunca envía audio y anonimiza automáticamente teléfonos, fechas, correos e identificadores antes de enviar texto.
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-q" aria-expanded="false">
+              <span data-i18n="q4">¿Por qué Windows Defender / SmartScreen puede mostrar un aviso al ejecutar el .exe?</span>
+              <span class="chev">+</span>
+            </button>
+            <div class="faq-a" data-i18n="a4">
+              Como proyecto de código abierto sin certificado comercial de pago, Windows SmartScreen puede mostrar "Windows protegió su PC". Puedes hacer clic en "Más información" → "Ejecutar de todas formas", o revisar todo el código y compilación en GitHub.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="brand">
+        <img src="/assets/logo.png" alt="" width="28" height="28" />
+        <span>Interpret-AtEase · <span data-i18n="foot_lic">Código abierto Apache-2.0 basado en WhisperLiveKit</span></span>
+      </div>
+
+      <div class="footer-links">
+        <a href="https://github.com/adandavid98/Interpret-AtEase" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/adandavid98/Interpret-AtEase/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="/download/setup" data-asset="setup" class="js-download">Setup.exe</a>
+        <a href="/download/portable" data-asset="portable" class="js-download">Portable.zip</a>
+        <a href="/download/models" data-asset="models" class="js-download">Models Pack</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="dlToast" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
