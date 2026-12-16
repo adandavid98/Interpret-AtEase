@@ -635,6 +635,8 @@ h2 {
   border: 1px solid var(--border);
   border-radius: 16px;
   padding: 22px;
+  min-width: 0;
+  overflow-wrap: anywhere;
   transition: border-color 0.18s, transform 0.18s;
 }
 
@@ -941,11 +943,28 @@ h2 {
   gap: 16px;
 }
 
+.footer .brand {
+  flex-shrink: 1;
+  min-width: 0;
+  white-space: normal;
+  font-size: 0.94rem;
+}
+
 .footer-links {
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
   font-weight: 600;
+}
+
+.domain-item,
+.dl-card,
+.dialect-box,
+.example-row,
+.short-links,
+.faq-a {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .footer-links a:hover {
@@ -984,7 +1003,7 @@ h2 {
   .dl-grid,
   .bento,
   .steps-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .metrics-grid {
@@ -1000,7 +1019,7 @@ h2 {
   .studio-split,
   .domain-chips,
   .metrics-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .hero {
