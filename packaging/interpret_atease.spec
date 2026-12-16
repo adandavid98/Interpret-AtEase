@@ -25,7 +25,6 @@ hiddenimports = [
     "uvicorn.lifespan.on",
     "websockets.legacy",
     "websockets.legacy.server",
-    "scipy.signal",
     "transformers.models.marian",
     "transformers.models.nllb",
     "sentencepiece",
@@ -41,6 +40,7 @@ for pkg in ("sherpa_onnx", "onnxruntime", "ctranslate2", "pyaudiowpatch", "sente
     datas += collect_data_files(pkg, include_py_files=False)
 
 excludes = [
+    "scipy",
     "torch",
     "torchaudio",
     "torchvision",

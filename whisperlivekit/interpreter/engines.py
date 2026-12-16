@@ -345,6 +345,23 @@ class ApiInterpreterEngine:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
+        self._session: Optional[Any] = None
+
+    def _get_session(self) -> Any:
+        import requests
+
+        if self._session is None:
+            self._session = requests.Session()
+        return self._session
+
+    def close(self) -> None:
+        with self._lock:
+            if self._session is not None:
+                try:
+                    self._session.close()
+                except Exception:
+                    pass
+                self._session = None
 
     def process(
         self,
@@ -359,8 +376,6 @@ class ApiInterpreterEngine:
         recent_context: str = "",
         memory: Optional[Any] = None,
     ) -> Optional[InterpreterResult]:
-        import requests
-
         if not api_key.strip():
             raise RuntimeError("Falta la API Key para el modo API. Cambia a modo Local o ingresa una API Key.")
 
@@ -370,6 +385,7 @@ class ApiInterpreterEngine:
         learned_terms = memory.get_learned_stt_terms(domain) if memory is not None else None
 
         with self._lock:
+            session = self._get_session()
             t0 = time.perf_counter()
             stt_data_form = {
                 "model": stt_model,
@@ -379,7 +395,7 @@ class ApiInterpreterEngine:
             stt_prompt = build_stt_prompt(domain, context_prompt, recent_context, learned_terms=learned_terms)
             if stt_prompt:
                 stt_data_form["prompt"] = stt_prompt
-            stt_resp = requests.post(
+            stt_resp = session.post(
                 f"{clean_base}/audio/transcriptions",
                 headers=headers,
                 files={"file": ("audio.wav", wav_bytes, "audio/wav")},
@@ -413,7 +429,7 @@ class ApiInterpreterEngine:
                         else None
                     )
 
-                    tr_resp = requests.post(
+                    tr_resp = session.post(
                         f"{clean_base}/chat/completions",
                         headers={**headers, "Content-Type": "application/json"},
                         json={
@@ -475,6 +491,23 @@ class GeminiInterpreterEngine:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
+        self._session: Optional[Any] = None
+
+    def _get_session(self) -> Any:
+        import requests
+
+        if self._session is None:
+            self._session = requests.Session()
+        return self._session
+
+    def close(self) -> None:
+        with self._lock:
+            if self._session is not None:
+                try:
+                    self._session.close()
+                except Exception:
+                    pass
+                self._session = None
 
     @staticmethod
     def _parse_json_payload(raw_text: str) -> Dict:
@@ -494,8 +527,6 @@ class GeminiInterpreterEngine:
         recent_context: str = "",
         memory: Optional[Any] = None,
     ) -> Optional[InterpreterResult]:
-        import requests
-
         key = (api_key or "").strip()
         if not key:
             raise RuntimeError("Falta tu Gemini API Key. Ingresala en Config o cambia a modo Local.")
@@ -549,8 +580,9 @@ class GeminiInterpreterEngine:
         }
 
         with self._lock:
+            session = self._get_session()
             t0 = time.perf_counter()
-            resp = requests.post(
+            resp = session.post(
                 f"{self._BASE_URL}/{model_id}:generateContent",
                 headers={"x-goog-api-key": key, "Content-Type": "application/json"},
                 json=body,

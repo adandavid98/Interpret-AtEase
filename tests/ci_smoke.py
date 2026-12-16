@@ -1,14 +1,103 @@
 """Headless CI smoke checks for Interpret-AtEase (runs on Linux & Windows without GPU/PyTorch)."""
 
+import logging
+from logging.handlers import RotatingFileHandler
+import sys
 import tempfile
 import threading
 from pathlib import Path
 
+import numpy as np
 from fastapi.testclient import TestClient
 
+from whisperlivekit.interpreter.audio_capture import (
+    _StatefulResampler,
+    _StreamingVoiceEnhancer,
+    _enhance_voip_audio,
+)
 from whisperlivekit.interpreter.domains import normalize_spanish_regionalisms
+from whisperlivekit.interpreter.launcher import _StreamToLogger
 from whisperlivekit.interpreter.medications import repair_medication_stt
-from whisperlivekit.interpreter.server import create_app
+from whisperlivekit.interpreter.memory import InterpreterMemory
+from whisperlivekit.interpreter.model_pack import _sha256_file, get_expected_pack_sha256
+from whisperlivekit.interpreter.server import configure_interpreter_logging, create_app
+
+
+def _test_pure_numpy_dsp() -> None:
+    assert "scipy" not in sys.modules, "scipy must not be imported by interpreter modules"
+
+    # 48 kHz -> 16 kHz across multiple uneven chunks
+    rs48 = _StatefulResampler(48000, 16000)
+    chunks_48 = [np.ones(1920, dtype=np.float32) * 0.25 for _ in range(5)]
+    out_48 = np.concatenate([rs48.process(c) for c in chunks_48])
+    assert len(out_48) == 3200, len(out_48)
+    assert abs(float(out_48[-100:].mean()) - 0.25) < 0.02
+
+    # 44.1 kHz -> 16 kHz continuity check
+    rs44 = _StatefulResampler(44100, 16000)
+    t = np.arange(44100, dtype=np.float64) / 44100.0
+    sig44 = (0.3 * np.sin(2.0 * np.pi * 440.0 * t)).astype(np.float32)
+    parts44 = [rs44.process(sig44[i : i + 1764]) for i in range(0, len(sig44), 1764)]
+    out44 = np.concatenate(parts44)
+    assert 15990 <= len(out44) <= 16010, len(out44)
+
+    # 80 Hz high-pass suppresses 40 Hz hum while smooth AGC boosts quiet 1 kHz voice cleanly
+    enh = _StreamingVoiceEnhancer(16000)
+    t16 = np.arange(16000, dtype=np.float64) / 16000.0
+    hum = (0.4 * np.sin(2.0 * np.pi * 40.0 * t16)).astype(np.float32)
+    hp_hum = np.concatenate([enh.highpass(hum[i : i + 512]) for i in range(0, 15872, 512)])
+    assert float(np.sqrt(np.mean(hp_hum[1024:] ** 2))) < 0.08
+
+    quiet_voice = (0.012 * np.sin(2.0 * np.pi * 1000.0 * t16)).astype(np.float32)
+    boosted = np.concatenate(
+        [enh.apply_agc(enh.highpass(quiet_voice[i : i + 512])) for i in range(0, 15872, 512)]
+    )
+    assert float(np.sqrt(np.mean(boosted[-2048:] ** 2))) > 0.025
+    assert float(np.max(np.abs(boosted))) <= 0.98
+    assert float(np.max(np.abs(_enhance_voip_audio(quiet_voice)))) <= 0.98
+
+
+def _test_memory_ram_glossary(tmp_dir: Path) -> None:
+    mem = InterpreterMemory(db_path=tmp_dir / "gloss.db")
+    try:
+        tid = mem.add_term("refill", "resurtido", "en", "es", domain="medical")
+        assert ("en", "es") not in mem._glossary_cache
+        # Exact override uses cached entry and populates RAM cache
+        assert mem.apply_learned_terms("refill", "recarga", "en", "es") == "resurtido"
+        assert ("en", "es") in mem._glossary_cache
+        # Invalidation on delete_term
+        mem.delete_term(tid)
+        assert mem._glossary_cache == {}
+    finally:
+        mem.close()
+
+
+def _test_stdio_logger_rollover(tmp_dir: Path) -> None:
+    log_path = tmp_dir / "roll.log"
+    root = logging.getLogger()
+    before = list(root.handlers)
+    try:
+        configure_interpreter_logging(log_path)
+        stdio_logger = logging.getLogger("wlk.stdio.test")
+        stream = _StreamToLogger(stdio_logger, logging.INFO)
+        stream.write("hello world\n")
+        stream.flush()
+        for h in root.handlers:
+            if isinstance(h, RotatingFileHandler) and Path(h.baseFilename) == log_path.resolve():
+                h.doRollover()
+        assert log_path.is_file() and (tmp_dir / "roll.log.1").is_file()
+    finally:
+        for h in list(root.handlers):
+            if h not in before:
+                root.removeHandler(h)
+                h.close()
+
+
+def _test_model_pack_sha(tmp_dir: Path) -> None:
+    sample = tmp_dir / "sample.bin"
+    sample.write_bytes(b"interpret-atease-pack")
+    assert len(_sha256_file(sample)) == 64
+    assert len(get_expected_pack_sha256()) == 64
 
 
 def main() -> None:
@@ -18,18 +107,73 @@ def main() -> None:
     )
     assert "fiebre" in normalize_spanish_regionalisms("Tengo gripa y calentura").lower()
 
+    _test_pure_numpy_dsp()
+
     with tempfile.TemporaryDirectory(prefix="ci_wlk_", ignore_cleanup_errors=True) as td:
+        td_path = Path(td)
+        _test_memory_ram_glossary(td_path)
+        _test_stdio_logger_rollover(td_path)
+        _test_model_pack_sha(td_path)
+
         evt = threading.Event()
-        app = create_app(shutdown_event=evt, memory_db_path=Path(td) / "mem.db")
-        with TestClient(app) as client:
-            assert client.get("/api/health").status_code == 200
-            ui = client.get("/")
-            assert ui.status_code == 200 and "Interpret-AtEase" in ui.text
-            assert 'data-edit-field="orig"' in ui.text
-            assert client.get("/favicon.png").status_code == 200
-            assert client.get("/api/config").json()["silence_ms"] == 800
-            assert client.get("/api/logs").status_code == 200
-            assert client.post("/api/shutdown?immediate=true").status_code == 200
+        log_path = td_path / "interpreter.log"
+        root = logging.getLogger()
+        before_handlers = list(root.handlers)
+        try:
+            app = create_app(shutdown_event=evt, memory_db_path=td_path / "mem.db")
+            with TestClient(app) as client:
+                assert client.get("/api/health").status_code == 200
+                ui = client.get("/")
+                assert ui.status_code == 200 and "Interpret-AtEase" in ui.text
+                assert 'data-edit-field="orig"' in ui.text
+                assert client.get("/favicon.png").status_code == 200
+
+                # Masked API keys & non-destructive blank saves
+                r_save = client.post(
+                    "/api/config",
+                    json={"gemini_api_key": "AIzaSecretTest1234", "silence_ms": 800},
+                    headers={"Origin": "http://127.0.0.1:8765"},
+                )
+                assert r_save.status_code == 200
+                cfg = client.get("/api/config").json()
+                assert cfg["silence_ms"] == 800
+                assert cfg["has_gemini_key"] is True
+                assert cfg["gemini_api_key"] == ""
+                assert cfg["gemini_key_masked"].endswith("1234")
+
+                # Blank update must preserve saved key
+                client.post(
+                    "/api/config",
+                    json={"gemini_api_key": "", "silence_ms": 850},
+                    headers={"Origin": "http://127.0.0.1:8765"},
+                )
+                cfg2 = client.get("/api/config").json()
+                assert cfg2["has_gemini_key"] is True and cfg2["silence_ms"] == 850
+
+                # Explicit clear flag removes saved key
+                client.post(
+                    "/api/config",
+                    json={"clear_gemini_key": True},
+                    headers={"Origin": "http://127.0.0.1:8765"},
+                )
+                assert client.get("/api/config").json()["has_gemini_key"] is False
+
+                # Origin protection blocks untrusted cross-origin POST/WS
+                r_evil = client.post("/api/shutdown?immediate=true", headers={"Origin": "https://evil.example"})
+                assert r_evil.status_code == 403 and not evt.is_set()
+
+                assert client.get("/api/logs").status_code == 200
+                assert client.post(
+                    "/api/shutdown?immediate=true",
+                    headers={"Origin": "http://127.0.0.1:8765"},
+                ).status_code == 200
+                assert evt.is_set()
+        finally:
+            for h in list(root.handlers):
+                if h not in before_handlers:
+                    root.removeHandler(h)
+                    h.close()
+        assert log_path.parent.is_dir()
 
     print("CI_INTERPRET_ATEASE_OK")
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import sys
@@ -15,8 +16,31 @@ logger = logging.getLogger(__name__)
 _DEFAULT_GITHUB_PACK_URL = (
     "https://github.com/adandavid98/Interpret-AtEase/releases/download/models-v1/models-pack-v1.zip"
 )
+_EXPECTED_PACK_SHA256 = "7d7891b3c51d46bf2165ebf6f6dd79bfbf34f440599be796f08493900d05c6f7"
 _ZIPFORMER_FILES = ("encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt")
 _download_lock = threading.Lock()
+
+
+def get_expected_pack_sha256(url: Optional[str] = None) -> str:
+    """Return expected SHA-256 hex digest when verifying models-pack-v1.zip integrity."""
+    env_hash = (os.environ.get("INTERPRET_ATEASE_MODELS_SHA256") or "").strip().lower()
+    if env_hash:
+        return env_hash
+    target_url = (url or get_models_pack_url()).strip()
+    if target_url == _DEFAULT_GITHUB_PACK_URL:
+        return _EXPECTED_PACK_SHA256
+    return ""
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        while True:
+            block = fh.read(1024 * 1024)
+            if not block:
+                break
+            h.update(block)
+    return h.hexdigest().lower()
 
 
 def get_models_pack_url() -> str:
@@ -118,6 +142,7 @@ def ensure_model_pack(status_cb: Optional[Callable[[str], None]] = None) -> bool
         target_root = models_root()
         target_root.mkdir(parents=True, exist_ok=True)
         tmp_zip = target_root / "models-pack-v1.zip.tmp"
+        expected_sha = get_expected_pack_sha256(url)
 
         try:
             import requests
@@ -126,37 +151,69 @@ def ensure_model_pack(status_cb: Optional[Callable[[str], None]] = None) -> bool
                 status_cb("Descargando modelos de voz y traducción desde GitHub (única vez)...")
             logger.info("Descargando paquete de modelos desde %s", url)
 
-            with requests.get(url, stream=True, timeout=(15, 60), allow_redirects=True) as resp:
-                if resp.status_code >= 400:
+            existing_bytes = tmp_zip.stat().st_size if tmp_zip.is_file() else 0
+            req_headers = {"Range": f"bytes={existing_bytes}-"} if existing_bytes > 0 else {}
+
+            with requests.get(
+                url,
+                headers=req_headers,
+                stream=True,
+                timeout=(15, 60),
+                allow_redirects=True,
+            ) as resp:
+                if resp.status_code == 416 and existing_bytes > 0:
+                    if expected_sha and _sha256_file(tmp_zip) == expected_sha:
+                        downloaded = existing_bytes
+                    else:
+                        tmp_zip.unlink(missing_ok=True)
+                        return False
+                elif resp.status_code >= 400:
                     logger.warning(
                         "No se pudo descargar models-pack-v1.zip (%s): HTTP %s",
                         url,
                         resp.status_code,
                     )
                     return False
+                else:
+                    resuming = resp.status_code == 206 and existing_bytes > 0
+                    mode = "ab" if resuming else "wb"
+                    content_len = int(resp.headers.get("content-length") or 0)
+                    downloaded = existing_bytes if resuming else 0
+                    total = (existing_bytes + content_len) if (resuming and content_len > 0) else content_len
+                    last_pct = -1
+                    with open(tmp_zip, mode) as fh:
+                        for chunk in resp.iter_content(chunk_size=1024 * 256):
+                            if not chunk:
+                                continue
+                            fh.write(chunk)
+                            downloaded += len(chunk)
+                            if status_cb and total > 0:
+                                pct = int(downloaded * 100 / total)
+                                if pct >= last_pct + 5 or pct == 100:
+                                    last_pct = pct
+                                    mb_done = downloaded / (1024 * 1024)
+                                    mb_tot = total / (1024 * 1024)
+                                    status_cb(
+                                        f"Descargando modelos (única vez): {pct}% ({mb_done:.0f} / {mb_tot:.0f} MB)..."
+                                    )
 
-                total = int(resp.headers.get("content-length") or 0)
-                downloaded = 0
-                last_pct = -1
-                with open(tmp_zip, "wb") as fh:
-                    for chunk in resp.iter_content(chunk_size=1024 * 256):
-                        if not chunk:
-                            continue
-                        fh.write(chunk)
-                        downloaded += len(chunk)
-                        if status_cb and total > 0:
-                            pct = int(downloaded * 100 / total)
-                            if pct >= last_pct + 5 or pct == 100:
-                                last_pct = pct
-                                mb_done = downloaded / (1024 * 1024)
-                                mb_tot = total / (1024 * 1024)
-                                status_cb(
-                                    f"Descargando modelos (única vez): {pct}% ({mb_done:.0f} / {mb_tot:.0f} MB)..."
-                                )
+            if expected_sha:
+                if status_cb:
+                    status_cb("Verificando integridad SHA-256 de modelos...")
+                actual_sha = _sha256_file(tmp_zip)
+                if actual_sha != expected_sha:
+                    logger.error(
+                        "SHA-256 inválido en models-pack-v1.zip (esperado=%s, actual=%s)",
+                        expected_sha,
+                        actual_sha,
+                    )
+                    tmp_zip.unlink(missing_ok=True)
+                    return False
 
             if status_cb:
                 status_cb("Extrayendo modelos locales en %LOCALAPPDATA%...")
             _safe_extract_zip(tmp_zip, target_root)
+            tmp_zip.unlink(missing_ok=True)
             logger.info("Paquete de modelos listo en %s", target_root)
             return (
                 find_local_zipformer_dir("en") is not None
@@ -164,11 +221,5 @@ def ensure_model_pack(status_cb: Optional[Callable[[str], None]] = None) -> bool
                 and find_local_opus_root() is not None
             )
         except Exception as exc:
-            logger.warning("Fallo descargando models-pack-v1.zip: %s", exc)
+            logger.warning("Fallo descargando models-pack-v1.zip (progreso conservado): %s", exc)
             return False
-        finally:
-            try:
-                if tmp_zip.exists():
-                    tmp_zip.unlink()
-            except OSError:
-                pass

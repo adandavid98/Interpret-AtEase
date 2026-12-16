@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Set
 
 import numpy as np
-from fastapi import Body, FastAPI, Query, WebSocket, WebSocketDisconnect
+from fastapi import Body, FastAPI, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from whisperlivekit.interpreter.ai_booster import AIBoosterEngine, should_ai_boost
@@ -45,6 +45,26 @@ def _resolve_asset(filename: str) -> Path:
 
 _UI_PATH = _resolve_asset("ui.html")
 _FAVICON_PATH = _resolve_asset("favicon.png")
+
+
+def _mask_secret(val: str) -> str:
+    s = (val or "").strip()
+    if not s:
+        return ""
+    if len(s) >= 4:
+        return f"••••{s[-4:]}"
+    return "••••"
+
+
+def _is_allowed_local_origin(origin: Optional[str]) -> bool:
+    if not origin:
+        return True
+    low = origin.strip().lower()
+    return (
+        low.startswith("http://127.0.0.1")
+        or low.startswith("http://localhost")
+        or low.startswith("http://testserver")
+    )
 
 
 def default_config_path() -> Path:
@@ -138,6 +158,7 @@ class InterpreterController:
             on_level=self._on_level,
             on_error=self._on_audio_error,
             on_stream_chunk=self._on_stream_chunk,
+            on_status=self._emit_status,
         )
 
         self._infer_cond = threading.Condition()
@@ -644,9 +665,21 @@ class InterpreterController:
                 logger.debug("No se pudo guardar config en %s", self._config_path, exc_info=True)
 
     def update_config(self, updates: Dict[str, Any]) -> Dict[str, Any]:
+        if updates.get("clear_gemini_key"):
+            self.config["gemini_api_key"] = ""
+        if updates.get("clear_api_key"):
+            self.config["api_key"] = ""
+
         for k, v in updates.items():
-            if k in self.config:
-                self.config[k] = self._normalize_config_value(k, v)
+            if k not in self.config:
+                continue
+            if k in ("gemini_api_key", "api_key"):
+                raw = str(v or "").strip()
+                if not raw:
+                    continue
+                self.config[k] = raw
+                continue
+            self.config[k] = self._normalize_config_value(k, v)
         self._save_persisted_config()
         if self._capture.is_running:
             self._capture.update_silence_ms(int(self.config.get("silence_ms", 800)))
@@ -654,8 +687,14 @@ class InterpreterController:
 
     def public_config(self) -> Dict[str, Any]:
         cfg = dict(self.config)
-        cfg["has_api_key"] = bool(cfg.get("api_key", "").strip())
-        cfg["has_gemini_key"] = bool(cfg.get("gemini_api_key", "").strip())
+        api_key_raw = cfg.get("api_key", "").strip()
+        gem_key_raw = cfg.get("gemini_api_key", "").strip()
+        cfg["has_api_key"] = bool(api_key_raw)
+        cfg["has_gemini_key"] = bool(gem_key_raw)
+        cfg["api_key_masked"] = _mask_secret(api_key_raw)
+        cfg["gemini_key_masked"] = _mask_secret(gem_key_raw)
+        cfg["api_key"] = ""
+        cfg["gemini_api_key"] = ""
         return cfg
 
     def start_session(self) -> None:
@@ -757,6 +796,9 @@ class InterpreterController:
             self._infer_cond.notify_all()
         with self._trans_cond:
             self._trans_cond.notify_all()
+        self._ai_booster.close()
+        self._gemini_engine.close()
+        self._api_engine.close()
         self.memory.close()
 
 
@@ -772,6 +814,14 @@ def create_app(
     app = FastAPI(title="WhisperLiveKit Intérprete EN <-> ES")
     app.state.shutdown_event = evt
     app.state.controller = None
+
+    @app.middleware("http")
+    async def _local_origin_guard(request: Request, call_next):
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            origin = request.headers.get("origin")
+            if not _is_allowed_local_origin(origin):
+                return JSONResponse({"error": "Origen no autorizado"}, status_code=403)
+        return await call_next(request)
 
     @app.on_event("startup")
     async def _on_startup() -> None:
@@ -991,6 +1041,9 @@ def create_app(
 
     @app.websocket("/ws")
     async def ws_endpoint(websocket: WebSocket) -> None:
+        if not _is_allowed_local_origin(websocket.headers.get("origin")):
+            await websocket.close(code=1008)
+            return
         ctrl: InterpreterController = app.state.controller
         ctrl.ever_connected = True
         ctrl.cancel_scheduled_shutdown()

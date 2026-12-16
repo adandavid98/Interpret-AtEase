@@ -145,6 +145,9 @@ class InterpreterMemory:
         self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._fts_enabled = False
+        self._glossary_cache: Dict[
+            Tuple[str, str], List[Tuple[str, str, str, re.Pattern[str], re.Pattern[str]]]
+        ] = {}
         self._init_schema()
         self.seed_builtin_knowledge()
 
@@ -300,30 +303,54 @@ class InterpreterMemory:
             rows = self._conn.execute(sql, params).fetchall()
             return [(str(r["source_text"]), str(r["target_text"])) for r in rows]
 
-    def apply_learned_terms(self, source_text: str, translated_text: str, src_lang: str, tgt_lang: str) -> str:
-        if not source_text or not translated_text or src_lang == tgt_lang:
-            return translated_text
+    def _get_compiled_glossary(
+        self, src_lang: str, tgt_lang: str
+    ) -> List[Tuple[str, str, str, re.Pattern[str], re.Pattern[str]]]:
+        """Return RAM-cached compiled regex entries for (src_lang, tgt_lang)."""
+        key = (src_lang, tgt_lang)
         with self._lock:
+            cached = self._glossary_cache.get(key)
+            if cached is not None:
+                return cached
             rows = self._conn.execute(
                 """
                 SELECT source_term, target_term FROM glossary_terms
                 WHERE src_lang = ? AND tgt_lang = ?
                 ORDER BY LENGTH(source_term) DESC
                 """,
-                (src_lang, tgt_lang),
+                key,
             ).fetchall()
+            compiled: List[Tuple[str, str, str, re.Pattern[str], re.Pattern[str]]] = []
+            for r in rows:
+                src_term = str(r["source_term"]).strip()
+                tgt_term = str(r["target_term"]).strip()
+                if not src_term or not tgt_term:
+                    continue
+                compiled.append((
+                    _normalize_phrase(src_term),
+                    src_term,
+                    tgt_term,
+                    re.compile(rf"\b{re.escape(src_term)}\b", re.I),
+                    re.compile(rf"\b{re.escape(tgt_term)}\b", re.I),
+                ))
+            self._glossary_cache[key] = compiled
+            return compiled
+
+    def apply_learned_terms(self, source_text: str, translated_text: str, src_lang: str, tgt_lang: str) -> str:
+        if not source_text or not translated_text or src_lang == tgt_lang:
+            return translated_text
+        entries = self._get_compiled_glossary(src_lang, tgt_lang)
+        norm_src = _normalize_phrase(source_text)
+        if norm_src:
+            for entry_norm, _, tgt_term, _, _ in entries:
+                if entry_norm == norm_src:
+                    return tgt_term
 
         out = translated_text
-        for r in rows:
-            src_term = str(r["source_term"]).strip()
-            tgt_term = str(r["target_term"]).strip()
-            if not src_term or not tgt_term:
-                continue
-            src_pat = re.compile(rf"\b{re.escape(src_term)}\b", re.I)
+        for _, _, tgt_term, src_pat, tgt_pat in entries:
             if not src_pat.search(source_text):
                 continue
-            # If the raw source term leaked into translation, replace it; otherwise keep if target is already there
-            if re.search(rf"\b{re.escape(tgt_term)}\b", out, re.I):
+            if tgt_pat.search(out):
                 continue
             if src_pat.search(out):
                 out = src_pat.sub(tgt_term, out)
@@ -522,6 +549,7 @@ class InterpreterMemory:
                 )
                 term_id = int(cur.lastrowid)
             self._conn.commit()
+            self._glossary_cache.clear()
             return term_id
 
     def flag_pending(
@@ -586,6 +614,7 @@ class InterpreterMemory:
         with self._lock:
             self._conn.execute("DELETE FROM glossary_terms WHERE id = ?", (term_id,))
             self._conn.commit()
+            self._glossary_cache.clear()
 
     def clear_all(self) -> None:
         with self._lock:
@@ -596,6 +625,7 @@ class InterpreterMemory:
             if self._fts_enabled:
                 self._conn.execute("DELETE FROM approved_phrases_fts")
             self._conn.commit()
+            self._glossary_cache.clear()
 
     def seed_builtin_knowledge(self, force: bool = False) -> Dict[str, int]:
         """Idempotently populate SQLite + FTS5 with the built-in interpreting corpus and glossaries."""
@@ -660,6 +690,7 @@ class InterpreterMemory:
                 (SEED_VERSION,),
             )
             self._conn.commit()
+            self._glossary_cache.clear()
 
         return {"terms": added_terms, "phrases": added_phrases}
 

@@ -10,7 +10,6 @@ from collections import deque
 from typing import Any, Callable, Dict, List, Optional
 
 import numpy as np
-from scipy.signal import butter, resample_poly, sosfilt
 
 from whisperlivekit.interpreter.vad_onnx import (
     OnnxVadWrapper,
@@ -22,14 +21,145 @@ logger = logging.getLogger(__name__)
 
 TARGET_SAMPLE_RATE = 16000
 VAD_FRAME_SAMPLES = 512  # 32 ms at 16 kHz
-_HP_SOS = butter(2, 80.0, btype="highpass", fs=TARGET_SAMPLE_RATE, output="sos")
+
+
+def _design_lowpass_fir(cutoff_hz: float, sample_rate: int, num_taps: int = 31) -> np.ndarray:
+    """Design a zero-dependency Hann-windowed sinc low-pass FIR kernel."""
+    mid = (num_taps - 1) / 2.0
+    n = np.arange(num_taps, dtype=np.float64) - mid
+    fc = max(1e-4, min(0.49, float(cutoff_hz) / float(sample_rate)))
+    h = 2.0 * fc * np.sinc(2.0 * fc * n)
+    win = np.hanning(num_taps)
+    h = h * win
+    s = float(np.sum(h))
+    if s > 0:
+        h /= s
+    return h.astype(np.float32)
+
+
+def _design_highpass_fir(cutoff_hz: float, sample_rate: int, num_taps: int = 65) -> np.ndarray:
+    """Design a spectral-inverted Hann-windowed high-pass FIR kernel (removes DC & hum)."""
+    lp = _design_lowpass_fir(cutoff_hz, sample_rate, num_taps=num_taps).astype(np.float64)
+    hp = -lp
+    hp[(num_taps - 1) // 2] += 1.0
+    return hp.astype(np.float32)
+
+
+_HP_80_KERNEL = _design_highpass_fir(80.0, TARGET_SAMPLE_RATE, num_taps=65)
+
+
+class _StatefulFir:
+    """Continuous-state FIR filter using NumPy convolve (no scipy dependency)."""
+
+    def __init__(self, kernel: np.ndarray) -> None:
+        self._kernel = np.asarray(kernel, dtype=np.float32)
+        self._pad_len = len(self._kernel) - 1
+        self._tail = np.zeros(self._pad_len, dtype=np.float32)
+
+    def reset(self) -> None:
+        self._tail.fill(0.0)
+
+    def process(self, chunk: np.ndarray) -> np.ndarray:
+        x = np.asarray(chunk, dtype=np.float32).reshape(-1)
+        if len(x) == 0:
+            return x
+        buf = np.concatenate((self._tail, x))
+        out = np.convolve(buf, self._kernel, mode="valid").astype(np.float32, copy=False)
+        self._tail = buf[-self._pad_len :].copy()
+        return out
+
+
+class _StatefulResampler:
+    """Pure-NumPy continuous multi-rate resampler with anti-alias FIR and phase state."""
+
+    def __init__(self, native_sr: int, target_sr: int = TARGET_SAMPLE_RATE) -> None:
+        self.native_sr = max(8000, int(native_sr))
+        self.target_sr = int(target_sr)
+        self._lp: Optional[_StatefulFir] = None
+        if self.native_sr > self.target_sr:
+            self._lp = _StatefulFir(
+                _design_lowpass_fir(0.45 * self.target_sr, self.native_sr, num_taps=31)
+            )
+        self._exact_factor = (
+            self.native_sr // self.target_sr if self.native_sr % self.target_sr == 0 else 0
+        )
+        self._decim_offset = 0
+        self._step = self.native_sr / float(self.target_sr)
+        self._phase = 0.0
+        self._prev = np.zeros(0, dtype=np.float32)
+
+    def reset(self) -> None:
+        if self._lp is not None:
+            self._lp.reset()
+        self._decim_offset = 0
+        self._phase = 0.0
+        self._prev = np.zeros(0, dtype=np.float32)
+
+    def process(self, chunk: np.ndarray) -> np.ndarray:
+        x = np.asarray(chunk, dtype=np.float32).reshape(-1)
+        if len(x) == 0 or self.native_sr == self.target_sr:
+            return x
+        if self._lp is not None:
+            x = self._lp.process(x)
+        if self._exact_factor > 0:
+            out = x[self._decim_offset :: self._exact_factor]
+            self._decim_offset = (self._decim_offset - len(x)) % self._exact_factor
+            return out.astype(np.float32, copy=False)
+
+        buf = np.concatenate((self._prev, x)) if len(self._prev) > 0 else x
+        m = len(buf)
+        if m < 2:
+            self._prev = buf.copy()
+            return np.zeros(0, dtype=np.float32)
+        if self._phase > (m - 1 - 1e-9):
+            self._phase -= (m - 1)
+            self._prev = buf[-1:].copy()
+            return np.zeros(0, dtype=np.float32)
+
+        count = int(math.floor((m - 1 - 1e-9 - self._phase) / self._step)) + 1
+        positions = self._phase + self._step * np.arange(count, dtype=np.float64)
+        out = np.interp(positions, np.arange(m, dtype=np.float64), buf).astype(np.float32)
+        self._phase = float(self._phase + count * self._step - (m - 1))
+        self._prev = buf[-1:].copy()
+        return out
+
+
+class _StreamingVoiceEnhancer:
+    """Stateful 80 Hz high-pass filter + smooth AGC for streaming & non-streaming calls."""
+
+    def __init__(self, sample_rate: int = TARGET_SAMPLE_RATE) -> None:
+        kernel = (
+            _HP_80_KERNEL
+            if sample_rate == TARGET_SAMPLE_RATE
+            else _design_highpass_fir(80.0, sample_rate, num_taps=65)
+        )
+        self._hp = _StatefulFir(kernel)
+        self._gain = 1.0
+
+    def reset(self) -> None:
+        self._hp.reset()
+        self._gain = 1.0
+
+    def highpass(self, frame: np.ndarray) -> np.ndarray:
+        return self._hp.process(frame)
+
+    def apply_agc(self, hp_frame: np.ndarray) -> np.ndarray:
+        if len(hp_frame) == 0:
+            return hp_frame
+        rms = float(np.sqrt(np.mean(hp_frame * hp_frame)))
+        if rms > 0.0025:
+            target = min(4.5, max(0.6, 0.075 / rms))
+            alpha = 0.08 if target > self._gain else 0.25
+            self._gain += alpha * (target - self._gain)
+        return np.clip(hp_frame * self._gain, -0.98, 0.98).astype(np.float32, copy=False)
 
 
 def _enhance_voip_audio(audio: np.ndarray) -> np.ndarray:
-    """Apply 80 Hz high-pass filter and gentle RMS normalization for web/VoIP calls."""
+    """Apply 80 Hz pure-NumPy high-pass filter and gentle RMS normalization for web/VoIP calls."""
     if len(audio) == 0:
         return audio
-    cleaned = sosfilt(_HP_SOS, audio).astype(np.float32, copy=False)
+    x = np.asarray(audio, dtype=np.float32).reshape(-1)
+    cleaned = np.convolve(x, _HP_80_KERNEL, mode="same").astype(np.float32, copy=False)
     rms = float(np.sqrt(np.mean(cleaned * cleaned)))
     if rms > 0.003:
         gain = min(6.0, max(0.5, 0.08 / rms))
@@ -160,11 +290,8 @@ class _ChannelPipeline:
         self._last_level_time = 0.0
         self._peak_rms = 0.0
 
-        gcd = math.gcd(TARGET_SAMPLE_RATE, self.native_sr)
-        self._up = TARGET_SAMPLE_RATE // gcd
-        self._down = self.native_sr // gcd
-        self._use_poly = self._up <= 200 and self._down <= 200
-
+        self._resampler = _StatefulResampler(self.native_sr, TARGET_SAMPLE_RATE)
+        self._enhancer = _StreamingVoiceEnhancer(TARGET_SAMPLE_RATE)
         self.stream: Any = None
 
     def update_silence_ms(self, silence_ms: int) -> None:
@@ -186,14 +313,7 @@ class _ChannelPipeline:
         return (None, pa.paContinue)
 
     def _resample_to_16k(self, chunk: np.ndarray) -> np.ndarray:
-        if self.native_sr == TARGET_SAMPLE_RATE:
-            return chunk.astype(np.float32, copy=False)
-        if self._use_poly:
-            return resample_poly(chunk, self._up, self._down).astype(np.float32, copy=False)
-        new_len = max(1, int(round(len(chunk) * TARGET_SAMPLE_RATE / self.native_sr)))
-        x_old = np.linspace(0.0, 1.0, len(chunk), endpoint=False)
-        x_new = np.linspace(0.0, 1.0, new_len, endpoint=False)
-        return np.interp(x_new, x_old, chunk).astype(np.float32)
+        return self._resampler.process(chunk)
 
     def _is_speech(self, frame_512: np.ndarray) -> bool:
         rms = float(np.sqrt(np.mean(frame_512 * frame_512)))
@@ -267,16 +387,18 @@ class _ChannelPipeline:
         total = len(self._pending_16k)
         streaming = self.on_stream_chunk is not None
         while offset + VAD_FRAME_SAMPLES <= total:
-            frame = self._pending_16k[offset : offset + VAD_FRAME_SAMPLES]
+            raw_frame = self._pending_16k[offset : offset + VAD_FRAME_SAMPLES]
             offset += VAD_FRAME_SAMPLES
 
-            speech = self._is_speech(frame)
+            hp_frame = self._enhancer.highpass(raw_frame)
+            speech = self._is_speech(hp_frame)
+            frame = self._enhancer.apply_agc(hp_frame) if (streaming and (speech or self._in_speech)) else hp_frame
             if streaming:
                 if speech:
                     if not self._in_speech:
                         self._in_speech = True
                         self._speech_start_time = now
-                        self._stream_frames = list(self._preroll)
+                        self._stream_frames = [self._enhancer.apply_agc(f) for f in self._preroll]
                         self._stream_samples = sum(len(f) for f in self._stream_frames)
                         self._stream_turn_samples = self._stream_samples
                         self._preroll.clear()
@@ -293,7 +415,7 @@ class _ChannelPipeline:
                         if (now - self._last_speech_time) >= soft_silence:
                             self._flush_stream_chunk(is_turn_end=True)
                     else:
-                        self._preroll.append(frame)
+                        self._preroll.append(hp_frame)
 
                 if self._in_speech and self._stream_turn_samples >= 192000:  # 12s hard rollover
                     self._flush_stream_chunk(is_turn_end=True)
@@ -349,6 +471,8 @@ class _ChannelPipeline:
         self._stream_samples = 0
         self._stream_turn_samples = 0
         self._in_speech = False
+        self._resampler.reset()
+        self._enhancer.reset()
         if self._vad is not None:
             self._vad.reset_states()
 
@@ -362,11 +486,13 @@ class AudioCaptureManager:
         on_level: Callable[[str, float], None],
         on_error: Callable[[str], None],
         on_stream_chunk: Optional[Callable[[str, np.ndarray, bool], None]] = None,
+        on_status: Optional[Callable[[str, str], None]] = None,
     ) -> None:
         self._on_utterance = on_utterance
         self._on_level = on_level
         self._on_error = on_error
         self._on_stream_chunk = on_stream_chunk
+        self._on_status = on_status
 
         self._lock = threading.Lock()
         self._running = False
@@ -374,6 +500,8 @@ class AudioCaptureManager:
         self._channels: List[_ChannelPipeline] = []
         self._worker: Optional[threading.Thread] = None
         self._vad_session = load_onnx_vad_session(opset_version=15) if is_onnx_available() else None
+        self._start_params: Optional[tuple[str, Optional[int], Optional[int], int, bool]] = None
+        self._active_device_names: Dict[str, str] = {}
 
     @property
     def is_running(self) -> bool:
@@ -384,16 +512,14 @@ class AudioCaptureManager:
             for ch in self._channels:
                 ch.update_silence_ms(silence_ms)
 
-    def start(
+    def _open_streams(
         self,
         source_mode: str,
         loopback_id: Optional[int],
         mic_id: Optional[int],
-        silence_ms: int = 480,
-        stream_mode: bool = False,
+        silence_ms: int,
+        stream_mode: bool,
     ) -> None:
-        self.stop()
-
         import pyaudiowpatch as pa
 
         devices = list_audio_devices()
@@ -417,8 +543,10 @@ class AudioCaptureManager:
             raise ValueError(f"Fuente de audio inválida: {source_mode}")
 
         with self._lock:
+            self._cleanup_locked()
             self._pa = pa.PyAudio()
             self._channels = []
+            self._active_device_names = {}
             try:
                 for tag, dev in targets:
                     ch = _ChannelPipeline(
@@ -446,26 +574,109 @@ class AudioCaptureManager:
                     )
                     ch.stream.start_stream()
                     self._channels.append(ch)
+                    self._active_device_names[tag] = dev["name"]
             except Exception:
                 self._cleanup_locked()
                 raise
 
+    def start(
+        self,
+        source_mode: str,
+        loopback_id: Optional[int],
+        mic_id: Optional[int],
+        silence_ms: int = 480,
+        stream_mode: bool = False,
+    ) -> None:
+        self.stop()
+        self._start_params = (source_mode, loopback_id, mic_id, silence_ms, stream_mode)
+        self._open_streams(source_mode, loopback_id, mic_id, silence_ms, stream_mode)
+        with self._lock:
             self._running = True
             self._worker = threading.Thread(target=self._run_loop, name="wlk-audio-vad", daemon=True)
             self._worker.start()
 
+    def _default_device_changed(self) -> bool:
+        params = self._start_params
+        if params is None:
+            return False
+        source_mode, loopback_id, mic_id, _, _ = params
+        if not ((source_mode in ("system", "both") and loopback_id is None) or (source_mode in ("mic", "both") and mic_id is None)):
+            return False
+        try:
+            devices = list_audio_devices()
+        except Exception:
+            return False
+        if source_mode in ("system", "both") and loopback_id is None:
+            lb_map = {d["id"]: d["name"] for d in devices.get("loopback", [])}
+            def_lb = devices.get("default_loopback")
+            if def_lb in lb_map and lb_map[def_lb] != self._active_device_names.get("call"):
+                return True
+        if source_mode in ("mic", "both") and mic_id is None:
+            mic_map = {d["id"]: d["name"] for d in devices.get("microphones", [])}
+            def_mic = devices.get("default_microphone")
+            if def_mic in mic_map and mic_map[def_mic] != self._active_device_names.get("mic"):
+                return True
+        return False
+
+    def _attempt_reconnect(self, reason: str) -> bool:
+        params = self._start_params
+        if params is None or not self._running:
+            return False
+        logger.warning("Reintentando captura WASAPI: %s", reason)
+        if self._on_status:
+            self._on_status("loading", "Dispositivo de audio cambiado — reconectando...")
+        source_mode, loopback_id, mic_id, silence_ms, stream_mode = params
+        for delay in (0.4, 1.2, 2.0):
+            if not self._running:
+                return False
+            time.sleep(delay)
+            try:
+                self._open_streams(source_mode, loopback_id, mic_id, silence_ms, stream_mode)
+                if self._on_status and self._running:
+                    self._on_status("listening", "Escuchando conversación en tiempo real...")
+                logger.info("Captura WASAPI reconectada (%s)", ", ".join(self._active_device_names.values()))
+                return True
+            except Exception as exc:
+                logger.debug("Reintento WASAPI fallido: %s", exc)
+        return False
+
     def _run_loop(self) -> None:
+        last_dev_probe = time.monotonic()
         try:
             while self._running:
                 now = time.monotonic()
                 with self._lock:
                     channels = list(self._channels)
+                stream_lost = False
                 for ch in channels:
+                    try:
+                        if ch.stream is not None and not ch.stream.is_active():
+                            stream_lost = True
+                            break
+                    except Exception:
+                        stream_lost = True
+                        break
                     ch.tick(now)
+
+                if stream_lost:
+                    if not self._attempt_reconnect("stream WASAPI detenido"):
+                        if self._running:
+                            self._running = False
+                            self._on_error("Se perdió la conexión con el dispositivo de audio.")
+                        break
+                    last_dev_probe = time.monotonic()
+                    continue
+
+                if (now - last_dev_probe) >= 4.0 and all(not ch._in_speech for ch in channels):
+                    last_dev_probe = now
+                    if self._default_device_changed():
+                        self._attempt_reconnect("cambio de dispositivo predeterminado")
                 time.sleep(0.03)
         except Exception as exc:
             logger.exception("Error en el bucle de captura de audio")
-            self._on_error(f"Error de captura de audio: {exc}")
+            if self._running:
+                self._running = False
+                self._on_error(f"Error de captura de audio: {exc}")
 
     def _cleanup_locked(self) -> None:
         for ch in self._channels:

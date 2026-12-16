@@ -1058,6 +1058,10 @@
     let ws = null;
     let isRunning = false;
     let aiBoostEnabled = false;
+    let serverHasGeminiKey = false;
+    let serverHasApiKey = false;
+    let serverGeminiMasked = "";
+    let serverApiMasked = "";
     let fontSize = parseInt(localStorage.getItem("wlk_font_size") || "19", 10);
     const turnHistory = new Map();
     const STORAGE_KEY = "wlk_interpreter_settings_v2";
@@ -1107,7 +1111,10 @@
     }
 
     function saveSettingsLocal() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(getConfigFromUI()));
+      const cfg = getConfigFromUI();
+      delete cfg.gemini_api_key;
+      delete cfg.api_key;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
     }
 
     function loadSettingsLocal() {
@@ -1200,13 +1207,36 @@
       els.aiBoostBtn.classList.toggle("active-boost", aiBoostEnabled);
     }
 
+    function applyServerKeyMeta(srv) {
+      if (!srv || typeof srv !== "object") return;
+      if (typeof srv.has_gemini_key === "boolean") serverHasGeminiKey = srv.has_gemini_key;
+      if (typeof srv.has_api_key === "boolean") serverHasApiKey = srv.has_api_key;
+      if (typeof srv.gemini_key_masked === "string") serverGeminiMasked = srv.gemini_key_masked;
+      if (typeof srv.api_key_masked === "string") serverApiMasked = srv.api_key_masked;
+      updateKeyStatusBadges();
+    }
+
     function updateKeyStatusBadges() {
-      const hasGem = Boolean(els.geminiApiKey.value.trim());
-      const hasApi = Boolean(els.apiKey.value.trim());
-      els.geminiKeyStatus.textContent = hasGem ? "✅ Guardada" : "Sin configurar";
+      const typedGem = Boolean(els.geminiApiKey.value.trim());
+      const typedApi = Boolean(els.apiKey.value.trim());
+      const hasGem = typedGem || serverHasGeminiKey;
+      const hasApi = typedApi || serverHasApiKey;
+
+      els.geminiKeyStatus.textContent = typedGem
+        ? "✅ Lista para guardar"
+        : (serverHasGeminiKey ? `✅ Guardada (${serverGeminiMasked || "••••"})` : "Sin configurar");
       els.geminiKeyStatus.className = `key-status ${hasGem ? "ok" : ""}`;
-      els.apiKeyStatus.textContent = hasApi ? "✅ Guardada" : "Sin configurar";
+      els.geminiApiKey.placeholder = serverHasGeminiKey
+        ? `Guardada (${serverGeminiMasked || "••••"}) — deja vacío para mantener`
+        : "AIza...";
+
+      els.apiKeyStatus.textContent = typedApi
+        ? "✅ Lista para guardar"
+        : (serverHasApiKey ? `✅ Guardada (${serverApiMasked || "••••"})` : "Sin configurar");
       els.apiKeyStatus.className = `key-status ${hasApi ? "ok" : ""}`;
+      els.apiKey.placeholder = serverHasApiKey
+        ? `Guardada (${serverApiMasked || "••••"}) — deja vacío para mantener`
+        : "sk-... / gsk_...";
     }
 
     function toggleApiBox() {
@@ -1233,7 +1263,7 @@
       }
     }
 
-    async function persistConfigToServer() {
+    async function persistConfigToServer(clearInputsAfterSave = false) {
       const cfg = getConfigFromUI();
       saveSettingsLocal();
       updateKeyStatusBadges();
@@ -1243,7 +1273,18 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(cfg),
         });
-        return resp.ok;
+        if (!resp.ok) return false;
+        const data = await resp.json().catch(() => null);
+        if (data && data.config) {
+          applyServerKeyMeta(data.config);
+        }
+        if (clearInputsAfterSave) {
+          els.geminiApiKey.value = "";
+          els.apiKey.value = "";
+          saveSettingsLocal();
+          updateKeyStatusBadges();
+        }
+        return true;
       } catch (_) {
         return false;
       }
@@ -1254,18 +1295,11 @@
         const resp = await fetch("/api/config");
         if (!resp.ok) return;
         const srv = await resp.json();
-        let needsPushToServer = false;
+        applyServerKeyMeta(srv);
 
-        if (!els.geminiApiKey.value.trim() && srv.gemini_api_key) {
-          els.geminiApiKey.value = srv.gemini_api_key;
-        } else if (els.geminiApiKey.value.trim() && !srv.gemini_api_key) {
-          needsPushToServer = true;
-        }
-        if (!els.apiKey.value.trim() && srv.api_key) {
-          els.apiKey.value = srv.api_key;
-        } else if (els.apiKey.value.trim() && !srv.api_key) {
-          needsPushToServer = true;
-        }
+        const pendingLegacyGem = els.geminiApiKey.value.trim() && !srv.has_gemini_key;
+        const pendingLegacyApi = els.apiKey.value.trim() && !srv.has_api_key;
+
         if (srv.api_base_url && !localStorage.getItem(STORAGE_KEY)) {
           els.apiBaseUrl.value = srv.api_base_url;
         }
@@ -1273,10 +1307,13 @@
           els.geminiModel.value = srv.gemini_model;
         }
 
-        if (needsPushToServer || !srv.has_gemini_key && els.geminiApiKey.value.trim() || !srv.has_api_key && els.apiKey.value.trim()) {
-          await persistConfigToServer();
+        if (pendingLegacyGem || pendingLegacyApi) {
+          await persistConfigToServer(true);
         } else {
+          els.geminiApiKey.value = "";
+          els.apiKey.value = "";
           saveSettingsLocal();
+          updateKeyStatusBadges();
         }
         toggleApiBox();
       } catch (_) {}
@@ -1575,6 +1612,8 @@
             const row = document.getElementById(`turn-${msg.id}`);
             if (row) renderTurnRow(row, existing);
           }
+        } else if (msg.type === "config_updated") {
+          applyServerKeyMeta(msg.config);
         } else if (msg.type === "error") {
           els.errorText.textContent = msg.message || "Error inesperado";
         }
@@ -1610,7 +1649,9 @@
 
     els.engineMode.addEventListener("change", () => {
       const mode = els.engineMode.value;
-      if ((mode === "gemini" && !els.geminiApiKey.value.trim()) || (mode === "api" && !els.apiKey.value.trim())) {
+      const hasGem = Boolean(els.geminiApiKey.value.trim() || serverHasGeminiKey);
+      const hasApi = Boolean(els.apiKey.value.trim() || serverHasApiKey);
+      if ((mode === "gemini" && !hasGem) || (mode === "api" && !hasApi)) {
         els.settingsPanel.classList.add("open");
       }
       pushConfig();
@@ -1659,10 +1700,10 @@
 
     els.saveConfigBtn.addEventListener("click", async () => {
       pushConfig();
-      const ok = await persistConfigToServer();
+      const ok = await persistConfigToServer(true);
       els.configSaveStatus.textContent = ok
         ? "✅ Configuración y API keys guardadas en disco"
-        : "⚠️ Guardado solo en navegador";
+        : "⚠️ No se pudo conectar al servidor local";
     });
 
     els.testApiBtn.addEventListener("click", async () => {
@@ -1670,7 +1711,7 @@
       els.testApiBtn.disabled = true;
       try {
         pushConfig();
-        await persistConfigToServer();
+        await persistConfigToServer(true);
         const resp = await fetch("/api/test_boost", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1714,8 +1755,8 @@
       if (aiBoostEnabled) {
         const prov = els.aiBoostProvider.value;
         const missing =
-          (prov === "gemini" && !els.geminiApiKey.value.trim()) ||
-          (prov === "groq" && !els.apiKey.value.trim());
+          (prov === "gemini" && !(els.geminiApiKey.value.trim() || serverHasGeminiKey)) ||
+          (prov === "groq" && !(els.apiKey.value.trim() || serverHasApiKey));
         if (missing) {
           els.settingsPanel.classList.add("open");
           els.errorText.textContent =

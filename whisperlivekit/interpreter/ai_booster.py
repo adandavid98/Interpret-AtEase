@@ -126,6 +126,24 @@ class AIBoosterEngine:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._cooldown_until = 0.0
+        self._session: Optional[Any] = None
+
+    def _get_session(self) -> Any:
+        import requests
+
+        with self._lock:
+            if self._session is None:
+                self._session = requests.Session()
+            return self._session
+
+    def close(self) -> None:
+        with self._lock:
+            if self._session is not None:
+                try:
+                    self._session.close()
+                except Exception:
+                    pass
+                self._session = None
 
     @staticmethod
     def resolve_provider_credentials(provider: str, cfg: Dict[str, Any]) -> Tuple[str, str, str]:
@@ -195,11 +213,12 @@ class AIBoosterEngine:
 
         t0 = time.perf_counter()
         try:
+            session = self._get_session()
             if prov == "gemini":
                 gen_cfg: Dict[str, Any] = {"temperature": 0.0}
                 if "2.5" in model:
                     gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
-                resp = requests.post(
+                resp = session.post(
                     f"{endpoint_base}/{model}:generateContent",
                     headers={"x-goog-api-key": key, "Content-Type": "application/json"},
                     json={
@@ -221,7 +240,7 @@ class AIBoosterEngine:
                 }
                 if "gpt-oss" in model or "qwen" in model:
                     body["reasoning_effort"] = "low"
-                resp = requests.post(
+                resp = session.post(
                     f"{endpoint_base}/chat/completions",
                     headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
                     json=body,

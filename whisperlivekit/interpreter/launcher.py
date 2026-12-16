@@ -23,20 +23,46 @@ import uvicorn
 from whisperlivekit.interpreter.server import configure_interpreter_logging, create_app
 
 
+class _StreamToLogger:
+    """Line-buffered stdio adapter that routes windowed stdout/stderr through RotatingFileHandler."""
+
+    def __init__(self, target_logger: logging.Logger, level: int = logging.INFO) -> None:
+        self._logger = target_logger
+        self._level = level
+        self._buf = ""
+
+    def write(self, message: str) -> int:
+        if not message:
+            return 0
+        self._buf += message
+        while "\n" in self._buf:
+            line, self._buf = self._buf.split("\n", 1)
+            stripped = line.rstrip("\r")
+            if stripped:
+                self._logger.log(self._level, "%s", stripped)
+        return len(message)
+
+    def flush(self) -> None:
+        stripped = self._buf.rstrip("\r\n")
+        if stripped:
+            self._logger.log(self._level, "%s", stripped)
+        self._buf = ""
+
+    def isatty(self) -> bool:
+        return False
+
+
 def _ensure_stdio() -> None:
-    """Redirect None stdio streams when launched via pythonw.exe / windowed EXE."""
-    if sys.stdout is None or sys.stderr is None:
-        log_dir = Path(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) / "WhisperLiveKit"
-        log_dir.mkdir(parents=True, exist_ok=True)
-        log_file = open(log_dir / "interpreter.log", "a", encoding="utf-8", buffering=1)
-        if sys.stdout is None:
-            sys.stdout = log_file
-        if sys.stderr is None:
-            sys.stderr = log_file
+    """Redirect None stdio streams when launched via pythonw.exe / windowed EXE without locking log file."""
+    stdio_logger = logging.getLogger("wlk.stdio")
+    if sys.stdout is None:
+        sys.stdout = _StreamToLogger(stdio_logger, logging.INFO)
+    if sys.stderr is None:
+        sys.stderr = _StreamToLogger(stdio_logger, logging.ERROR)
 
 
-_ensure_stdio()
 configure_interpreter_logging()
+_ensure_stdio()
 
 logging.basicConfig(
     level=logging.INFO,

@@ -552,93 +552,17 @@ class BilingualZipformerEngine:
                 self._states.pop(source_tag, None)
                 return None
 
-            tgt_lang = "es" if detected_lang == "en" else "en"
             translated_full = ""
             translate_ms = 0
-
             if translate and raw_text:
-                # Commit any stabilized earlier clauses so very long disclaimers stay fast & untruncated
-                if state.committed_src_text and not raw_text.startswith(state.committed_src_text):
-                    # Rare revision of committed prefix: reset committed slices gracefully
-                    state.committed_src_text = ""
-                    state.committed_translations.clear()
-
-                tail_text = raw_text[len(state.committed_src_text):].strip() if state.committed_src_text else raw_text
-
-                while True:
-                    split = _extract_committable_clause(tail_text)
-                    if split is None:
-                        break
-                    clause, rest = split
-                    clause_tgt, c_ms = self._translate_piece(
-                        clause,
-                        detected_lang,
-                        tgt_lang,
-                        is_final=True,
-                        local_translator=local_translator,
-                        memory=memory,
-                        use_exact_cache=True,
-                    )
-                    translate_ms += c_ms
-                    if clause_tgt:
-                        state.committed_translations.append(clause_tgt)
-                    state.committed_src_text = (
-                        f"{state.committed_src_text} {clause}".strip()
-                        if state.committed_src_text
-                        else clause
-                    )
-                    tail_text = rest
-                    state.last_tail_src = ""
-                    state.last_tail_tgt = ""
-
-                if is_turn_end:
-                    if tail_text:
-                        tail_tgt, t_ms = self._translate_piece(
-                            tail_text,
-                            detected_lang,
-                            tgt_lang,
-                            is_final=True,
-                            local_translator=local_translator,
-                            memory=memory,
-                            use_exact_cache=True,
-                        )
-                        translate_ms += t_ms
-                    else:
-                        tail_tgt = ""
-                else:
-                    # Throttle partial tail translation to avoid extra CPU load while still looking instant
-                    if tail_text:
-                        if (
-                            tail_text != state.last_tail_src
-                            and (not state.last_tail_tgt or (now - state.last_tail_trans_at) >= _PARTIAL_TRANS_INTERVAL_S)
-                        ):
-                            tail_tgt, t_ms = self._translate_piece(
-                                tail_text,
-                                detected_lang,
-                                tgt_lang,
-                                is_final=False,
-                                local_translator=local_translator,
-                                memory=memory,
-                                use_exact_cache=False,
-                            )
-                            translate_ms += t_ms
-                            state.last_tail_src = tail_text
-                            state.last_tail_tgt = tail_tgt
-                            state.last_tail_trans_at = now
-                        else:
-                            tail_tgt = state.last_tail_tgt
-                    else:
-                        tail_tgt = ""
-
-                parts = [p for p in (*state.committed_translations, tail_tgt) if p]
-                translated_full = " ".join(parts).strip()
-
-                if is_turn_end and memory is not None and translated_full:
-                    translated_full = memory.apply_learned_terms(
-                        raw_text, translated_full, detected_lang, tgt_lang
-                    )
-            else:
-                translated_full = ""
+                translated_full, translate_ms = self.translate_incremental(
+                    f"sync-{source_tag}",
+                    raw_text,
+                    detected_lang,
+                    is_final=is_turn_end,
+                    local_translator=local_translator,
+                    memory=memory,
+                )
 
             en_out = raw_text if detected_lang == "en" else translated_full
             es_out = raw_text if detected_lang == "es" else translated_full
