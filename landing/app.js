@@ -105,7 +105,8 @@
       q4: "¿Por qué Windows Defender / SmartScreen puede mostrar un aviso al ejecutar el .exe?",
       a4: 'Como proyecto de código abierto sin certificado comercial de pago, Windows SmartScreen puede mostrar "Windows protegió su PC". Puedes hacer clic en "Más información" → "Ejecutar de todas formas", o revisar todo el código y compilación en GitHub.',
       foot_lic: "Código abierto Apache-2.0 basado en WhisperLiveKit",
-      toast_dl: "Iniciando descarga directa desde GitHub Releases..."
+      toast_dl: "Iniciando descarga directa desde GitHub Releases...",
+      back_top: "Volver arriba"
     },
     en: {
       nav_features: "Features",
@@ -207,7 +208,8 @@
       q4: "Why might Windows Defender SmartScreen show a prompt on first launch?",
       a4: 'As a free open-source Windows release without a paid commercial code-signing certificate, SmartScreen may ask once. Click "More info" → "Run anyway", or inspect the source and CI build on GitHub.',
       foot_lic: "Open-source Apache-2.0 based on WhisperLiveKit",
-      toast_dl: "Starting direct download from GitHub Releases..."
+      toast_dl: "Starting direct download from GitHub Releases...",
+      back_top: "Back to top"
     }
   };
 
@@ -239,6 +241,11 @@
     });
     const langLabel = document.getElementById("langLabel");
     if (langLabel) langLabel.textContent = currentLang === "es" ? "EN" : "ES";
+    const backTopBtn = document.getElementById("backTopBtn");
+    if (backTopBtn && dict.back_top) {
+      backTopBtn.setAttribute("aria-label", dict.back_top);
+      backTopBtn.setAttribute("title", dict.back_top);
+    }
     applyTheme();
   }
 
@@ -408,5 +415,18 @@
         btn.setAttribute("aria-expanded", willOpen ? "true" : "false");
       });
     });
+
+    const backTopBtn = document.getElementById("backTopBtn");
+    if (backTopBtn) {
+      const toggleBackTop = () => {
+        backTopBtn.classList.toggle("visible", window.scrollY > 400);
+      };
+      window.addEventListener("scroll", toggleBackTop, { passive: true });
+      toggleBackTop();
+      backTopBtn.addEventListener("click", () => {
+        const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+      });
+    }
   });
 })();

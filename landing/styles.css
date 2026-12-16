@@ -85,7 +85,7 @@ body.light *::-webkit-scrollbar-thumb:hover {
 
 html {
   scroll-behavior: smooth;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 body {
@@ -94,7 +94,7 @@ body {
   background: var(--bg);
   color: var(--text);
   line-height: 1.6;
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -971,11 +971,49 @@ h2 {
   color: var(--text);
 }
 
-/* Toast */
-.toast {
+/* Back to top floating button + Toast */
+.back-top {
   position: fixed;
   right: 18px;
   bottom: 18px;
+  z-index: 55;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font: inherit;
+  font-size: 1.15rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(10px);
+  transition: opacity 0.2s, transform 0.2s, visibility 0.2s, border-color 0.2s, background 0.2s;
+}
+
+.back-top.visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+.back-top:hover {
+  border-color: var(--en-accent);
+  background: var(--surface-2);
+  transform: translateY(-2px);
+}
+
+.toast {
+  position: fixed;
+  right: 18px;
+  bottom: 72px;
+  max-width: calc(100vw - 36px);
   z-index: 60;
   padding: 12px 16px;
   border-radius: 12px;
@@ -1016,6 +1054,10 @@ h2 {
 }
 
 @media (max-width: 600px) {
+  .container {
+    width: min(1180px, calc(100% - 28px));
+  }
+
   .studio-split,
   .domain-chips,
   .metrics-grid {
@@ -1023,10 +1065,57 @@ h2 {
   }
 
   .hero {
-    padding-top: 32px;
+    padding: 32px 0 28px;
+  }
+
+  .section {
+    padding: 40px 0;
+  }
+
+  .hero-ctas .btn {
+    width: 100%;
+  }
+
+  .nav-inner {
+    min-height: 60px;
+    gap: 8px;
+  }
+
+  .nav-actions {
+    gap: 6px;
+  }
+
+  .icon-btn {
+    padding: 6px 9px;
+    font-size: 0.8rem;
   }
 
   .nav-actions .btn-sm {
     display: none;
+  }
+
+  .back-top {
+    right: 14px;
+    bottom: 14px;
+    width: 42px;
+    height: 42px;
+  }
+
+  .toast {
+    right: 14px;
+    bottom: 66px;
+    max-width: calc(100vw - 28px);
+  }
+}
+
+@media (max-width: 430px) {
+  .brand {
+    font-size: 0.96rem;
+    gap: 8px;
+  }
+
+  .brand img {
+    width: 28px;
+    height: 28px;
   }
 }
