@@ -657,6 +657,146 @@
     .jump-live-btn:hover {
       background: var(--primary-hover);
     }
+    .app.scratchpad-open .jump-live-btn {
+      right: 322px;
+    }
+
+    /* Scratchpad Drawer & Floating PiP buttons */
+    .workspace-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      overflow: hidden;
+    }
+    .transcript-pane {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    #scratchpadBtn.active-sp {
+      background: rgba(251, 191, 36, 0.16);
+      border-color: var(--tr-border);
+      color: var(--tr-accent);
+    }
+    #pipBtn.active-pip {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--en-accent);
+      color: var(--en-accent);
+    }
+    .scratchpad-panel {
+      width: 300px;
+      flex-shrink: 0;
+      border-left: 1px solid var(--border);
+      background: var(--surface);
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .scratchpad-panel.open {
+      display: flex;
+    }
+    .sp-head {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--surface-2);
+    }
+    .sp-head-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--tr-accent);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .sp-head-acts {
+      display: flex;
+      gap: 6px;
+    }
+    .sp-head-acts button {
+      padding: 3px 8px;
+      font-size: 11px;
+    }
+    .sp-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .sp-empty {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+      text-align: center;
+      padding: 18px 10px;
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+    }
+    .sp-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--tr-border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .sp-card.cat-med { border-left-color: var(--en-accent); }
+    .sp-card.cat-date,
+    .sp-card.cat-id { border-left-color: var(--es-accent); }
+    .sp-card-main {
+      min-width: 0;
+      flex: 1;
+    }
+    .sp-card-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text);
+      word-break: break-word;
+    }
+    .sp-card-meta {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .sp-card-acts {
+      display: flex;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .sp-card-acts button {
+      padding: 2px 6px;
+      font-size: 11px;
+      border-radius: 6px;
+    }
+    .sp-foot {
+      padding: 9px 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 6px;
+      background: var(--surface-2);
+    }
+    .sp-foot input {
+      flex: 1;
+      min-width: 0;
+      font-size: 12px;
+      padding: 6px 8px;
+    }
+    .sp-foot button {
+      font-size: 12px;
+      padding: 6px 10px;
+      flex-shrink: 0;
+    }
     .mem-badge {
       display: inline-block;
       min-width: 18px;
@@ -773,6 +913,16 @@
     }
     @media (max-width: 860px) {
       .meter-wrap, .header-status { display: none; }
+      .workspace-body { flex-direction: column; }
+      .scratchpad-panel {
+        width: 100%;
+        max-height: 36vh;
+        border-left: none;
+        border-top: 1px solid var(--border);
+      }
+      .app.scratchpad-open .jump-live-btn {
+        right: 22px;
+      }
     }
     @media (max-width: 720px) {
       .header-group { width: 100%; }
@@ -865,6 +1015,8 @@
           </div>
           <button id="clearBtn" title="Limpiar pantalla">Limpiar</button>
           <button id="exportBtn" title="Descargar transcripción .txt">Exportar</button>
+          <button id="scratchpadBtn" type="button" title="Abrir u ocultar pizarrón automático de datos críticos">📌 Datos<span id="scratchpadBadge" class="mem-badge empty">0</span></button>
+          <button id="pipBtn" type="button" title="Abrir modo flotante siempre encima (Picture-in-Picture)">⧉ Flotante</button>
           <button id="memoryBtn" title="Revisar frases aprendidas y pendientes">🧠 Memoria<span id="pendingCountBadge" class="mem-badge empty">0</span></button>
         </div>
       </div>
@@ -983,27 +1135,50 @@
       </div>
     </section>
 
-    <div class="split-headers">
-      <div class="col-header en">
-        <span id="leftHeaderTitle">🇺🇸 Proveedor (Inglés)</span>
-        <span id="leftHeaderSub" style="font-size: 11px; font-weight: 500; opacity: 0.8;">Subtítulo captado arriba · Traducción abajo</span>
-      </div>
-      <div class="col-header es">
-        <span id="rightHeaderTitle">🇪🇸 Cliente (Español)</span>
-        <span id="rightHeaderSub" style="font-size: 11px; font-weight: 500; opacity: 0.8;">Subtítulo captado arriba · Traducción abajo</span>
-      </div>
-    </div>
+    <div class="workspace-body">
+      <div class="transcript-pane">
+        <div class="split-headers">
+          <div class="col-header en">
+            <span id="leftHeaderTitle">🇺🇸 Proveedor (Inglés)</span>
+            <span id="leftHeaderSub" style="font-size: 11px; font-weight: 500; opacity: 0.8;">Subtítulo captado arriba · Traducción abajo</span>
+          </div>
+          <div class="col-header es">
+            <span id="rightHeaderTitle">🇪🇸 Cliente (Español)</span>
+            <span id="rightHeaderSub" style="font-size: 11px; font-weight: 500; opacity: 0.8;">Subtítulo captado arriba · Traducción abajo</span>
+          </div>
+        </div>
 
-    <main id="feed" class="feed">
-      <div id="loadOlderBar" class="load-older-bar"></div>
-      <div id="emptyState" class="empty-state">
-        <strong>Listo para interpretar en tiempo real</strong><br />
-        1. Selecciona <b>Audio de la llamada (Página web / Navegador)</b> para capturar directamente el audio de tus llamadas web sin extensiones ni cables virtuales.<br />
-        2. En pantalla dividida verás siempre el <b>subtítulo captado</b> y su <b>traducción diferenciada</b> (debajo o al lado) para validar si el audio se escuchó bien.<br />
-        3. Usa <b>✓</b> para aprobar frases repetitivas, <b>⚑</b> para marcar errores en 1 clic sin perder la llamada, o <b>doble clic</b> en la traducción para corregir al instante.<br />
-        4. Presiona <b>▶ Iniciar</b> para comenzar (el modo Local es 100% gratuito).
+        <main id="feed" class="feed">
+          <div id="loadOlderBar" class="load-older-bar"></div>
+          <div id="emptyState" class="empty-state">
+            <strong>Listo para interpretar en tiempo real</strong><br />
+            1. Selecciona <b>Audio de la llamada (Página web / Navegador)</b> para capturar directamente el audio de tus llamadas web sin extensiones ni cables virtuales.<br />
+            2. En pantalla dividida verás siempre el <b>subtítulo captado</b> y su <b>traducción diferenciada</b> (debajo o al lado) para validar si el audio se escuchó bien.<br />
+            3. Usa <b>✓</b> para aprobar frases repetitivas, <b>⚑</b> para marcar errores en 1 clic sin perder la llamada, o <b>doble clic</b> en la traducción para corregir al instante.<br />
+            4. Presiona <b>▶ Iniciar</b> para comenzar (el modo Local es 100% gratuito).
+          </div>
+        </main>
       </div>
-    </main>
+
+      <aside id="scratchpadPanel" class="scratchpad-panel" aria-label="Pizarrón automático de datos críticos">
+        <div class="sp-head">
+          <div class="sp-head-title">📌 Pizarrón de Datos</div>
+          <div class="sp-head-acts">
+            <button id="clearScratchpadBtn" type="button" title="Vaciar datos fijados">Limpiar</button>
+            <button id="closeScratchpadBtn" type="button" title="Cerrar pizarrón">✕</button>
+          </div>
+        </div>
+        <div id="scratchpadList" class="sp-list">
+          <div class="sp-empty">
+            Aquí aparecerán automáticamente dosis, medicamentos, fechas (DOB), teléfonos, signos vitales, montos y números de póliza/caso mencionados en la llamada.
+          </div>
+        </div>
+        <div class="sp-foot">
+          <input id="manualPinInput" type="text" placeholder="+ Fijar dato manual (ej: póliza)..." />
+          <button id="addPinBtn" type="button" class="btn-primary">Fijar</button>
+        </div>
+      </aside>
+    </div>
     <button id="jumpToLiveBtn" type="button" class="jump-live-btn" title="Volver a los subtítulos en vivo">↓ Volver al vivo</button>
   </div>
 
@@ -1086,6 +1261,15 @@
       clearBtn: document.getElementById("clearBtn"),
       exportBtn: document.getElementById("exportBtn"),
       aiBoostBtn: document.getElementById("aiBoostBtn"),
+      scratchpadBtn: document.getElementById("scratchpadBtn"),
+      scratchpadBadge: document.getElementById("scratchpadBadge"),
+      scratchpadPanel: document.getElementById("scratchpadPanel"),
+      scratchpadList: document.getElementById("scratchpadList"),
+      clearScratchpadBtn: document.getElementById("clearScratchpadBtn"),
+      closeScratchpadBtn: document.getElementById("closeScratchpadBtn"),
+      manualPinInput: document.getElementById("manualPinInput"),
+      addPinBtn: document.getElementById("addPinBtn"),
+      pipBtn: document.getElementById("pipBtn"),
       memoryBtn: document.getElementById("memoryBtn"),
       aiBoostProvider: document.getElementById("aiBoostProvider"),
       pendingCountBadge: document.getElementById("pendingCountBadge"),
@@ -1642,6 +1826,10 @@
         updateLoadOlderBar();
       }
       scrollFeedIfAllowed(isNewTurn || msg.type === "final");
+      if (msg.type === "final") {
+        extractCriticalDataFromTurn(msg);
+      }
+      syncPipTurn(msg);
     }
 
     function escapeHtml(str) {
@@ -1675,6 +1863,7 @@
           if (msg.state !== "error") {
             els.errorText.textContent = "";
           }
+          syncPipStatus();
         } else if (msg.type === "level") {
           const pct = Math.min(100, Math.round((msg.level || 0) * 100));
           els.levelFill.style.width = `${pct}%`;
@@ -1688,6 +1877,7 @@
             }
           }
           upsertTurnRow(msg);
+          syncPipStatus();
         } else if (msg.type === "trans_update") {
           if (typeof msg.translate_ms === "number" && msg.translate_ms > 0) {
             const vPart = (els.latencyText.textContent || "").split("·")[0].trim() || "⚡ Voz: -";
@@ -1710,6 +1900,8 @@
                 renderTurnRow(row, existing);
               }
             }
+            syncPipTurn(existing);
+            syncPipStatus();
           }
         } else if (msg.type === "boost") {
           const existing = turnHistory.get(msg.id);
@@ -1719,6 +1911,7 @@
             existing.boosted = true;
             const row = document.getElementById(`turn-${msg.id}`);
             if (row) renderTurnRow(row, existing);
+            syncPipTurn(existing);
           }
         } else if (msg.type === "config_updated") {
           applyServerKeyMeta(msg.config);
@@ -1845,17 +2038,20 @@
     els.fontPlusBtn.addEventListener("click", () => {
       fontSize = Math.min(34, fontSize + 2);
       applyFontSize();
+      syncPipTheme();
     });
 
     els.fontMinusBtn.addEventListener("click", () => {
       fontSize = Math.max(13, fontSize - 2);
       applyFontSize();
+      syncPipTheme();
     });
 
     els.themeBtn.addEventListener("click", () => {
       document.body.classList.toggle("light");
       localStorage.setItem("wlk_theme", document.body.classList.contains("light") ? "light" : "dark");
       updateThemeBtn();
+      syncPipTheme();
     });
 
     els.aiBoostBtn.addEventListener("click", () => {
@@ -1887,6 +2083,7 @@
       updateLoadOlderBar();
       updateJumpToLiveBtn();
       if (els.emptyState) els.emptyState.style.display = "block";
+      syncPipAll();
     });
 
     els.feed.addEventListener("scroll", () => {
@@ -2077,10 +2274,483 @@
         msg.boosted = false;
         const row = document.getElementById(`turn-${turnId}`);
         if (row) renderTurnRow(row, msg);
+        extractCriticalDataFromTurn(msg);
+        syncPipTurn(msg);
       } catch (_) {
         els.errorText.textContent = "Error al re-traducir el subtítulo editado.";
       }
     }
+
+    // --- Scratchpad (Pizarrón Automático de Datos Críticos) ---
+    const scratchpadItems = new Map();
+    const _SP_MED_NAMES = "(?:paracetamol|acetaminophen|acetaminof[eé]n|tylenol|ibuprofen|ibuprofeno|advil|motrin|amoxicillin|amoxicilina|metformin|metformina|omeprazole|omeprazol|lisinopril|losartan|losart[aá]n|albuterol|salbutamol|insulin|insulina|prednisone|prednisona|gabapentin|gabapentina|azithromycin|azitromicina|atorvastatin|atorvastatina|levothyroxine|levotiroxina|naproxen|naproxeno|aspirin|aspirina|benadryl|difenhidramina|zofran|ondansetr[oó]n)";
+    const _SP_DOSAGE_WITH_MED_RE = new RegExp(`(?:(${_SP_MED_NAMES})\\s+(?:de\\s+)?(\\d+(?:[.,]\\d+)?\\s?(?:mg|mcg|ml|mL|g|cc|units?|ui|tablets?|pills?|pastillas?|c[aá]psulas?|gotas?))|(\\d+(?:[.,]\\d+)?\\s?(?:mg|mcg|ml|mL|g|cc|units?|ui|tablets?|pills?|pastillas?|c[aá]psulas?|gotas?))\\s+(?:of\\s+|de\\s+)?(${_SP_MED_NAMES}))`, "gi");
+    const _SP_MED_ONLY_RE = new RegExp(`\\b${_SP_MED_NAMES}\\b`, "gi");
+    const _SP_DOSAGE_RE = /\b\d+(?:[.,]\d+)?\s?(?:mg|mcg|ml|mL|g|cc|units?|ui|tablets?|pills?|pastillas?|c[aá]psulas?|gotas?)\b/gi;
+    const _SP_DATE_RE = /\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/g;
+    const _SP_PHONE_RE = /(?:\+?1[-.\s]?)?(?:\(\d{3}\)[-.\s]?|\d{3}[-.\s])\d{3}[-.\s]\d{4}\b/g;
+    const _SP_VITAL_RE = /\b(?:\d{2,3}\/\d{2,3}|\d{2,3}(?:\.\d)?\s?(?:°F|°C|%|mmHg|bpm))\b/g;
+    const _SP_MONEY_RE = /\$\d+(?:[.,]\d{1,2})?/g;
+    const _SP_ID_RE = /\b(?:case|caso|policy|p[oó]liza|confirmaci[oó]n|confirmation|id)\s*[:#-]?\s*[A-Z0-9-]{4,}\b/gi;
+
+    function addScratchpadItem(category, icon, value, context) {
+      const cleanVal = String(value || "").replace(/\s+/g, " ").trim();
+      if (!cleanVal) return false;
+      const key = `${category}|${cleanVal.toLowerCase()}`;
+      if (scratchpadItems.has(key)) return false;
+      scratchpadItems.set(key, {
+        key,
+        category,
+        icon,
+        value: cleanVal,
+        context: context || new Date().toLocaleTimeString([], { hour12: false }),
+      });
+      return true;
+    }
+
+    function extractCriticalDataFromTurn(msg) {
+      if (!msg || msg.type !== "final") return;
+      const combined = `${msg.en_text || ""} ${msg.es_text || ""}`.trim();
+      if (!combined) return;
+      const ctx = `${msg.timestamp || ""} · ${msg.speaker || ""}`.replace(/^\s*·\s*|\s*·\s*$/g, "");
+      let changed = false;
+
+      for (const m of combined.matchAll(_SP_DOSAGE_WITH_MED_RE)) {
+        const drug = m[1] || m[4] || "";
+        const dose = m[2] || m[3] || "";
+        if (addScratchpadItem("med", "💊", `${drug} · ${dose}`, ctx)) changed = true;
+      }
+      for (const m of combined.matchAll(_SP_MED_ONLY_RE)) {
+        const drug = m[0];
+        const already = Array.from(scratchpadItems.values()).some(
+          (it) => it.category === "med" && it.value.toLowerCase().includes(drug.toLowerCase())
+        );
+        if (!already && addScratchpadItem("med", "💊", drug, ctx)) changed = true;
+      }
+      for (const m of combined.matchAll(_SP_DOSAGE_RE)) {
+        const dose = m[0];
+        const already = Array.from(scratchpadItems.values()).some(
+          (it) => it.category === "med" && it.value.toLowerCase().includes(dose.toLowerCase())
+        );
+        if (!already && addScratchpadItem("med", "💊", dose, ctx)) changed = true;
+      }
+      for (const m of combined.matchAll(_SP_DATE_RE)) {
+        if (addScratchpadItem("date", "📅", m[0], ctx)) changed = true;
+      }
+      for (const m of combined.matchAll(_SP_PHONE_RE)) {
+        if (addScratchpadItem("phone", "📞", m[0], ctx)) changed = true;
+      }
+      for (const m of combined.matchAll(_SP_VITAL_RE)) {
+        if (addScratchpadItem("vital", "🩺", m[0], ctx)) changed = true;
+      }
+      for (const m of combined.matchAll(_SP_MONEY_RE)) {
+        if (addScratchpadItem("money", "💲", m[0], ctx)) changed = true;
+      }
+      for (const m of combined.matchAll(_SP_ID_RE)) {
+        if (addScratchpadItem("id", "🪪", m[0], ctx)) changed = true;
+      }
+
+      if (changed) {
+        renderScratchpad();
+        syncPipPins();
+      }
+    }
+
+    function renderScratchpad() {
+      const count = scratchpadItems.size;
+      els.scratchpadBadge.textContent = String(count);
+      els.scratchpadBadge.classList.toggle("empty", count === 0);
+      if (count === 0) {
+        els.scratchpadList.innerHTML = `<div class="sp-empty">Aquí aparecerán automáticamente dosis, medicamentos, fechas (DOB), teléfonos, signos vitales, montos y números de póliza/caso mencionados en la llamada.</div>`;
+        return;
+      }
+      els.scratchpadList.innerHTML = "";
+      const list = Array.from(scratchpadItems.values()).reverse();
+      for (const item of list) {
+        const card = document.createElement("div");
+        card.className = `sp-card cat-${item.category}`;
+        card.innerHTML = `
+          <div class="sp-card-main">
+            <div class="sp-card-val">${escapeHtml(item.icon)} ${escapeHtml(item.value)}</div>
+            <div class="sp-card-meta">${escapeHtml(item.context)}</div>
+          </div>
+          <div class="sp-card-acts">
+            <button type="button" data-sp-copy="${escapeHtml(item.value)}" title="Copiar dato">Copiar</button>
+            <button type="button" data-sp-del="${escapeHtml(item.key)}" title="Quitar">×</button>
+          </div>
+        `;
+        els.scratchpadList.appendChild(card);
+      }
+    }
+
+    function setScratchpadOpen(open) {
+      els.scratchpadPanel.classList.toggle("open", open);
+      els.scratchpadBtn.classList.toggle("active-sp", open);
+      els.app.classList.toggle("scratchpad-open", open);
+    }
+
+    els.scratchpadBtn.addEventListener("click", () => {
+      setScratchpadOpen(!els.scratchpadPanel.classList.contains("open"));
+    });
+    els.closeScratchpadBtn.addEventListener("click", () => setScratchpadOpen(false));
+    els.clearScratchpadBtn.addEventListener("click", () => {
+      scratchpadItems.clear();
+      renderScratchpad();
+      syncPipPins();
+    });
+
+    function addManualPin() {
+      const val = els.manualPinInput.value.trim();
+      if (!val) return;
+      if (addScratchpadItem("note", "📝", val, "Nota manual")) {
+        renderScratchpad();
+        syncPipPins();
+      }
+      els.manualPinInput.value = "";
+    }
+    els.addPinBtn.addEventListener("click", addManualPin);
+    els.manualPinInput.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        addManualPin();
+      }
+    });
+
+    els.scratchpadList.addEventListener("click", async (ev) => {
+      const copyBtn = ev.target.closest("[data-sp-copy]");
+      if (copyBtn) {
+        const val = copyBtn.dataset.spCopy || "";
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(val);
+          }
+        } catch (_) {}
+        const prev = copyBtn.textContent;
+        copyBtn.textContent = "✓";
+        setTimeout(() => {
+          copyBtn.textContent = prev;
+        }, 1200);
+        return;
+      }
+      const delBtn = ev.target.closest("[data-sp-del]");
+      if (delBtn) {
+        scratchpadItems.delete(delBtn.dataset.spDel);
+        renderScratchpad();
+        syncPipPins();
+      }
+    });
+
+    // --- Continuous Fluid Floating Window (Document Picture-in-Picture + Popup Fallback) ---
+    let pipWin = null;
+    let pipAutoScrollPaused = false;
+
+    function isPipAlive() {
+      return Boolean(pipWin && !pipWin.closed);
+    }
+
+    function syncPipTheme() {
+      if (!isPipAlive()) return;
+      const doc = pipWin.document;
+      doc.body.classList.toggle("light", document.body.classList.contains("light"));
+      doc.documentElement.style.setProperty("--font-size", `${Math.max(15, fontSize - 1)}px`);
+    }
+
+    function syncPipStatus() {
+      if (!isPipAlive()) return;
+      const doc = pipWin.document;
+      const dot = doc.getElementById("pipDot");
+      const lat = doc.getElementById("pipLat");
+      const runBtn = doc.getElementById("pipRunBtn");
+      if (dot) dot.className = els.statusDot.className;
+      if (lat) lat.textContent = els.latencyText.textContent || "";
+      if (runBtn) {
+        runBtn.textContent = isRunning ? "■" : "▶";
+        runBtn.className = isRunning ? "pip-stop" : "pip-start";
+        runBtn.title = isRunning ? "Detener" : "Iniciar";
+      }
+    }
+
+    function syncPipPins() {
+      if (!isPipAlive()) return;
+      const bar = pipWin.document.getElementById("pipPins");
+      if (!bar) return;
+      const items = Array.from(scratchpadItems.values()).slice(-6).reverse();
+      if (!items.length) {
+        bar.style.display = "none";
+        bar.innerHTML = "";
+        return;
+      }
+      bar.style.display = "flex";
+      bar.innerHTML = items
+        .map(
+          (it) =>
+            `<button type="button" class="pip-pin" data-copy="${escapeHtml(it.value)}" title="Clic para copiar">${escapeHtml(it.icon)} ${escapeHtml(it.value)}</button>`
+        )
+        .join("");
+    }
+
+    function renderPipTurnInner(msg) {
+      const isEnOrigin = msg.detected_lang === "en";
+      const origText = (isEnOrigin ? (msg.en_text || "") : (msg.es_text || "")).trim();
+      const transText = (isEnOrigin ? (msg.es_text || "") : (msg.en_text || "")).trim();
+      const flag = isEnOrigin ? "🇺🇸" : "🇪🇸";
+      const trTag = isEnOrigin ? "→ ES" : "→ EN";
+      const spkClass = isEnOrigin ? "en" : "es";
+      const boostTag = msg.boosted ? ' <span class="pip-ia">✨ IA</span>' : "";
+      const partialClass = msg.type === "partial" ? "partial" : "";
+      return `
+        <div class="pip-orig ${partialClass}">
+          <span class="pip-spk ${spkClass}">${flag} ${escapeHtml(msg.speaker || (isEnOrigin ? "EN" : "ES"))}</span>
+          ${origText ? formatCriticalText(origText) : "…"}
+        </div>
+        ${transText ? `<div class="pip-tr ${partialClass}"><span class="pip-tr-tag">${trTag}${boostTag}</span> ${formatCriticalText(transText)}</div>` : ""}
+      `;
+    }
+
+    function syncPipTurn(msg) {
+      if (!isPipAlive() || !msg) return;
+      const doc = pipWin.document;
+      const feed = doc.getElementById("pipFeed");
+      if (!feed) return;
+      const empty = doc.getElementById("pipEmpty");
+      if (empty) empty.style.display = "none";
+
+      let entry = doc.getElementById(`pip-turn-${msg.id}`);
+      if (!entry) {
+        entry = doc.createElement("div");
+        entry.id = `pip-turn-${msg.id}`;
+        entry.className = "pip-entry";
+        feed.appendChild(entry);
+      }
+      entry.innerHTML = renderPipTurnInner(msg);
+
+      while (feed.querySelectorAll(".pip-entry").length > 200) {
+        const first = feed.querySelector(".pip-entry");
+        if (first) first.remove();
+        else break;
+      }
+
+      if (!pipAutoScrollPaused) {
+        feed.scrollTop = feed.scrollHeight;
+      }
+    }
+
+    function syncPipAll() {
+      if (!isPipAlive()) return;
+      const doc = pipWin.document;
+      const feed = doc.getElementById("pipFeed");
+      if (!feed) return;
+      feed.innerHTML = "";
+      const items = Array.from(turnHistory.values()).slice(-200);
+      if (!items.length) {
+        feed.innerHTML = `<div id="pipEmpty" class="pip-empty">Aquí verás todo el texto fluido y su traducción continua en vivo, con scroll libre hacia arriba.</div>`;
+        return;
+      }
+      for (const msg of items) {
+        const entry = doc.createElement("div");
+        entry.id = `pip-turn-${msg.id}`;
+        entry.className = "pip-entry";
+        entry.innerHTML = renderPipTurnInner(msg);
+        feed.appendChild(entry);
+      }
+      if (!pipAutoScrollPaused) {
+        feed.scrollTop = feed.scrollHeight;
+      }
+    }
+
+    async function openFloatingPiP() {
+      if (isPipAlive()) {
+        try {
+          pipWin.close();
+        } catch (_) {}
+        pipWin = null;
+        els.pipBtn.classList.remove("active-pip");
+        return;
+      }
+
+      try {
+        if ("documentPictureInPicture" in window) {
+          pipWin = await window.documentPictureInPicture.requestWindow({
+            width: 680,
+            height: 460,
+          });
+        } else {
+          pipWin = window.open(
+            "",
+            "InterpretAtEaseFloat",
+            "popup=yes,width=680,height=460,resizable=yes,scrollbars=yes"
+          );
+        }
+      } catch (_) {
+        pipWin = null;
+      }
+
+      if (!pipWin) {
+        els.errorText.textContent = "Permite las ventanas emergentes o usa Chrome/Edge para el Modo Flotante.";
+        return;
+      }
+
+      pipAutoScrollPaused = false;
+      els.pipBtn.classList.add("active-pip");
+
+      const doc = pipWin.document;
+      doc.open();
+      doc.write(`<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Interpret-AtEase — Flotante en vivo</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --en-accent: #38bdf8;
+      --es-accent: #34d399;
+      --tr-accent: #fcd34d;
+      --tr-border: #fbbf24;
+      --primary: #2563eb;
+      --font-size: 18px;
+    }
+    body.light {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --en-accent: #0284c7;
+      --es-accent: #059669;
+      --tr-accent: #b45309;
+      --tr-border: #d97706;
+    }
+    * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: rgba(56,189,248,.55) transparent; }
+    *::-webkit-scrollbar { width: 7px; }
+    *::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #38bdf8, #34d399); border-radius: 999px; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+    .pip-wrap { display: flex; flex-direction: column; height: 100%; position: relative; }
+    .pip-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 7px 12px; background: var(--surface); border-bottom: 1px solid var(--border); font-size: 12px; flex-shrink: 0;
+    }
+    .pip-left { display: flex; align-items: center; gap: 8px; font-weight: 800; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: #64748b; }
+    .dot.listening { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,0.2); }
+    .dot.loading { background: #f59e0b; }
+    .dot.error { background: #ef4444; }
+    .pip-lat { font-family: Consolas, monospace; font-size: 11px; color: var(--tr-accent); font-weight: 700; }
+    .pip-acts { display: flex; align-items: center; gap: 5px; }
+    button {
+      padding: 4px 8px; border-radius: 7px; border: 1px solid var(--border); background: transparent;
+      color: var(--text); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    button:hover { border-color: var(--en-accent); }
+    button.pip-start { background: var(--primary); border-color: var(--primary); color: #fff; }
+    button.pip-stop { background: #dc2626; border-color: #ef4444; color: #fff; }
+    .pip-pins {
+      display: none; flex-wrap: wrap; gap: 6px; padding: 6px 12px;
+      background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0;
+    }
+    .pip-pin {
+      padding: 2px 8px; border-radius: 999px; font-size: 11px; font-family: Consolas, monospace;
+      border: 1px solid var(--tr-border); color: var(--tr-accent);
+    }
+    .pip-feed {
+      flex: 1; overflow-y: auto; padding: 12px 16px 26px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .pip-empty { color: var(--muted); font-size: 14px; text-align: center; padding: 28px 16px; }
+    .pip-entry {
+      padding-bottom: 9px; border-bottom: 1px dashed rgba(148,163,184,0.18); line-height: 1.5;
+    }
+    .pip-orig { font-size: calc(var(--font-size) * 0.92); color: var(--muted); }
+    .pip-tr { font-size: var(--font-size); font-weight: 600; color: var(--text); margin-top: 3px; }
+    .pip-orig.partial, .pip-tr.partial { font-style: italic; }
+    .pip-spk { font-size: 11px; font-weight: 800; margin-right: 6px; }
+    .pip-spk.en { color: var(--en-accent); }
+    .pip-spk.es { color: var(--es-accent); }
+    .pip-tr-tag { font-size: 11px; font-weight: 800; color: var(--tr-accent); margin-right: 4px; }
+    .pip-ia { font-size: 10px; padding: 1px 5px; border-radius: 999px; border: 1px solid #8b5cf6; color: #c4b5fd; }
+    .crit-num { background: rgba(251,191,36,0.22); border-bottom: 1.5px solid var(--tr-border); padding: 0 3px; border-radius: 3px; font-weight: 700; }
+    .pip-jump {
+      position: fixed; right: 14px; bottom: 14px; padding: 6px 12px; border-radius: 999px;
+      background: var(--primary); border-color: var(--en-accent); color: #fff; font-size: 12px;
+      display: none; box-shadow: 0 8px 20px rgba(0,0,0,0.4);
+    }
+    .pip-jump.visible { display: inline-flex; }
+  </style>
+</head>
+<body>
+  <div class="pip-wrap">
+    <div class="pip-bar">
+      <div class="pip-left">
+        <span id="pipDot" class="dot"></span>
+        <span>Interpret-AtEase</span>
+        <span id="pipLat" class="pip-lat"></span>
+      </div>
+      <div class="pip-acts">
+        <button id="pipRunBtn" type="button" class="pip-start">▶</button>
+        <button id="pipFontMinus" type="button" title="Reducir texto">A-</button>
+        <button id="pipFontPlus" type="button" title="Aumentar texto">A+</button>
+        <button id="pipReturnBtn" type="button" title="Cerrar modo flotante">↗ Volver</button>
+      </div>
+    </div>
+    <div id="pipPins" class="pip-pins"></div>
+    <div id="pipFeed" class="pip-feed"></div>
+    <button id="pipJumpBtn" type="button" class="pip-jump">↓ Al vivo</button>
+  </div>
+</body>
+</html>`);
+      doc.close();
+
+      syncPipTheme();
+      syncPipStatus();
+      syncPipPins();
+      syncPipAll();
+
+      const pipFeed = doc.getElementById("pipFeed");
+      const pipJumpBtn = doc.getElementById("pipJumpBtn");
+
+      pipFeed.addEventListener("scroll", () => {
+        const nearBottom = (pipFeed.scrollHeight - pipFeed.scrollTop - pipFeed.clientHeight) <= 60;
+        pipAutoScrollPaused = !nearBottom;
+        pipJumpBtn.classList.toggle("visible", pipAutoScrollPaused);
+      }, { passive: true });
+
+      pipJumpBtn.addEventListener("click", () => {
+        pipAutoScrollPaused = false;
+        pipJumpBtn.classList.remove("visible");
+        pipFeed.scrollTo({ top: pipFeed.scrollHeight, behavior: "smooth" });
+      });
+
+      doc.getElementById("pipRunBtn").addEventListener("click", () => els.toggleRunBtn.click());
+      doc.getElementById("pipFontMinus").addEventListener("click", () => els.fontMinusBtn.click());
+      doc.getElementById("pipFontPlus").addEventListener("click", () => els.fontPlusBtn.click());
+      doc.getElementById("pipReturnBtn").addEventListener("click", () => {
+        try { pipWin.close(); } catch (_) {}
+        window.focus();
+      });
+
+      doc.getElementById("pipPins").addEventListener("click", async (ev) => {
+        const btn = ev.target.closest("[data-copy]");
+        if (!btn) return;
+        const val = btn.dataset.copy || "";
+        try {
+          if (pipWin.navigator && pipWin.navigator.clipboard) {
+            await pipWin.navigator.clipboard.writeText(val);
+          } else if (navigator.clipboard) {
+            await navigator.clipboard.writeText(val);
+          }
+        } catch (_) {}
+      });
+
+      pipWin.addEventListener("pagehide", () => {
+        pipWin = null;
+        els.pipBtn.classList.remove("active-pip");
+      });
+    }
+
+    els.pipBtn.addEventListener("click", openFloatingPiP);
 
     function startInlineEdit(turnId, field = "trans") {
       const msg = turnHistory.get(turnId);

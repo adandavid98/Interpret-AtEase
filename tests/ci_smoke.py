@@ -128,6 +128,9 @@ def main() -> None:
                 assert 'data-edit-field="orig"' in ui.text
                 assert 'id="jumpToLiveBtn"' in ui.text and 'id="loadOlderBar"' in ui.text
                 assert "MAX_VISIBLE_TURNS" in ui.text and "/api/translate" in ui.text
+                assert 'id="scratchpadBtn"' in ui.text and 'id="scratchpadPanel"' in ui.text
+                assert 'id="pipBtn"' in ui.text and "documentPictureInPicture" in ui.text
+                assert "extractCriticalDataFromTurn" in ui.text and "openFloatingPiP" in ui.text
                 assert client.get("/favicon.png").status_code == 200
 
                 # Masked API keys & non-destructive blank saves
