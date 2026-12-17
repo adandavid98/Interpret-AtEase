@@ -903,6 +903,56 @@
     .key-status.ok { color: #4ade80; }
     body.light .key-status.ok { color: #15803d; }
 
+    /* In-call Search Bar & Update Badge */
+    .search-bar {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+    }
+    .search-bar.open {
+      display: flex;
+    }
+    .search-bar input {
+      flex: 1;
+      min-width: 140px;
+      padding: 5px 10px;
+      font-size: 13px;
+    }
+    .search-count {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      min-width: 48px;
+      text-align: center;
+    }
+    .turn-row.search-hit {
+      outline: 2px solid var(--en-accent);
+      outline-offset: -2px;
+      background: rgba(56, 189, 248, 0.12);
+    }
+    .update-badge {
+      display: none;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      text-decoration: none;
+      background: rgba(34, 197, 94, 0.16);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      color: #4ade80;
+    }
+    .update-badge.visible {
+      display: inline-flex;
+    }
+    body.light .update-badge {
+      color: #15803d;
+    }
+
     /* Responsive layout */
     @media (max-width: 1120px) {
       .header-row { padding: 7px 10px; gap: 6px; }
@@ -951,7 +1001,7 @@
             <span id="statusDot" class="dot"></span>
             <span>Interpret-AtEase</span>
           </div>
-          <button id="toggleRunBtn" class="btn-primary">▶ Iniciar</button>
+          <button id="toggleRunBtn" class="btn-primary" title="Iniciar o detener captura (Alt+S)">▶ Iniciar</button>
           <div class="meter-wrap" title="Nivel de audio entrante">
             <div id="levelFill" class="meter-fill"></div>
           </div>
@@ -1007,16 +1057,18 @@
 
         <div class="header-group">
           <span id="privacyBadge" class="privacy-badge local">🔒 100% Local (Privado / apto HIPAA)</span>
+          <a id="updateBadge" class="update-badge" target="_blank" rel="noopener noreferrer"></a>
           <span id="latencyText" class="latency-pill"></span>
           <span id="errorText" class="status-error"></span>
+          <button id="searchBtn" type="button" title="Buscar en la llamada (Ctrl+F)">🔍</button>
           <div class="btn-segment">
             <button id="fontMinusBtn" title="Reducir texto">A-</button>
             <button id="fontPlusBtn" title="Aumentar texto">A+</button>
           </div>
           <button id="clearBtn" title="Limpiar pantalla">Limpiar</button>
           <button id="exportBtn" title="Descargar transcripción .txt">Exportar</button>
-          <button id="scratchpadBtn" type="button" title="Abrir u ocultar pizarrón automático de datos críticos">📌 Datos<span id="scratchpadBadge" class="mem-badge empty">0</span></button>
-          <button id="pipBtn" type="button" title="Abrir modo flotante siempre encima (Picture-in-Picture)">⧉ Flotante</button>
+          <button id="scratchpadBtn" type="button" title="Pizarrón automático de datos críticos (Alt+D)">📌 Datos<span id="scratchpadBadge" class="mem-badge empty">0</span></button>
+          <button id="pipBtn" type="button" title="Modo flotante siempre encima (Alt+P)">⧉ Flotante</button>
           <button id="memoryBtn" title="Revisar frases aprendidas y pendientes">🧠 Memoria<span id="pendingCountBadge" class="mem-badge empty">0</span></button>
         </div>
       </div>
@@ -1148,6 +1200,14 @@
           </div>
         </div>
 
+        <div id="searchBar" class="search-bar">
+          <input id="searchInput" type="text" placeholder="Buscar palabra, medicamento, fecha o número en esta llamada..." />
+          <span id="searchCount" class="search-count">0 / 0</span>
+          <button id="searchPrevBtn" type="button" title="Anterior">▲</button>
+          <button id="searchNextBtn" type="button" title="Siguiente">▼</button>
+          <button id="searchCloseBtn" type="button" title="Cerrar buscador (Esc)">✕</button>
+        </div>
+
         <main id="feed" class="feed">
           <div id="loadOlderBar" class="load-older-bar"></div>
           <div id="emptyState" class="empty-state">
@@ -1204,6 +1264,10 @@
         <button class="tab-btn" data-mem-tab="phrases" type="button">Frases aprobadas (<span id="tabPhrasesCount">0</span>)</button>
         <button class="tab-btn" data-mem-tab="terms" type="button">Glosario / Términos (<span id="tabTermsCount">0</span>)</button>
         <div class="spacer"></div>
+        <button id="exportMemJsonBtn" type="button" title="Exportar frases aprobadas y glosario (.json)">⬇ JSON</button>
+        <button id="exportMemCsvBtn" type="button" title="Exportar frases aprobadas y glosario (.csv)">⬇ CSV</button>
+        <button id="importMemBtn" type="button" title="Importar frases o glosario (.json o .csv)">⬆ Importar</button>
+        <input id="importMemoryFile" type="file" accept=".json,.csv" style="display: none;" />
         <button id="reseedMemoryBtn" type="button" title="Cargar o restaurar frases y glosarios base">♻️ Recargar glosario base</button>
         <button id="clearMemoryBtn" type="button" style="color: #fca5a5;">🗑 Borrar memoria</button>
       </div>
@@ -1218,8 +1282,16 @@
       statusDot: document.getElementById("statusDot"),
       statusText: document.getElementById("statusText"),
       privacyBadge: document.getElementById("privacyBadge"),
+      updateBadge: document.getElementById("updateBadge"),
       latencyText: document.getElementById("latencyText"),
       errorText: document.getElementById("errorText"),
+      searchBtn: document.getElementById("searchBtn"),
+      searchBar: document.getElementById("searchBar"),
+      searchInput: document.getElementById("searchInput"),
+      searchCount: document.getElementById("searchCount"),
+      searchPrevBtn: document.getElementById("searchPrevBtn"),
+      searchNextBtn: document.getElementById("searchNextBtn"),
+      searchCloseBtn: document.getElementById("searchCloseBtn"),
       toggleRunBtn: document.getElementById("toggleRunBtn"),
       levelFill: document.getElementById("levelFill"),
       audioSource: document.getElementById("audioSource"),
@@ -1280,6 +1352,10 @@
       tabPendingCount: document.getElementById("tabPendingCount"),
       tabPhrasesCount: document.getElementById("tabPhrasesCount"),
       tabTermsCount: document.getElementById("tabTermsCount"),
+      exportMemJsonBtn: document.getElementById("exportMemJsonBtn"),
+      exportMemCsvBtn: document.getElementById("exportMemCsvBtn"),
+      importMemBtn: document.getElementById("importMemBtn"),
+      importMemoryFile: document.getElementById("importMemoryFile"),
       reseedMemoryBtn: document.getElementById("reseedMemoryBtn"),
       clearMemoryBtn: document.getElementById("clearMemoryBtn"),
       memoryBody: document.getElementById("memoryBody"),
@@ -2996,6 +3072,200 @@
       if (resp.ok) updateMemoryCounters((await resp.json()).summary);
     });
 
+    els.exportMemJsonBtn.addEventListener("click", () => {
+      window.location.href = "/api/memory/export?format=json";
+    });
+    els.exportMemCsvBtn.addEventListener("click", () => {
+      window.location.href = "/api/memory/export?format=csv";
+    });
+    els.importMemBtn.addEventListener("click", () => {
+      els.importMemoryFile.value = "";
+      els.importMemoryFile.click();
+    });
+    els.importMemoryFile.addEventListener("change", async () => {
+      const file = els.importMemoryFile.files && els.importMemoryFile.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const isCsv = file.name.toLowerCase().endsWith(".csv");
+        const body = isCsv ? { csv: text } : JSON.parse(text);
+        const resp = await fetch("/api/memory/import", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          els.memoryStatsText.textContent = data.error || "Error al importar memoria.";
+          return;
+        }
+        updateMemoryCounters(data.summary);
+        const imp = data.imported || {};
+        els.memoryStatsText.textContent =
+          `✅ Importados ${imp.phrases || 0} frases y ${imp.terms || 0} términos.`;
+      } catch (_) {
+        els.memoryStatsText.textContent = "❌ Archivo inválido (.json o .csv).";
+      }
+    });
+
+    // --- In-call Search (Ctrl+F) & Keyboard Shortcuts ---
+    let searchMatches = [];
+    let searchCursor = -1;
+
+    function normalizeSearchText(s) {
+      return String(s || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+    }
+
+    function clearSearchHighlights() {
+      els.feed.querySelectorAll(".turn-row.search-hit").forEach((r) => r.classList.remove("search-hit"));
+    }
+
+    function goToSearchMatch(idx) {
+      clearSearchHighlights();
+      if (!searchMatches.length) {
+        els.searchCount.textContent = "0 / 0";
+        return;
+      }
+      searchCursor = ((idx % searchMatches.length) + searchMatches.length) % searchMatches.length;
+      els.searchCount.textContent = `${searchCursor + 1} / ${searchMatches.length}`;
+      const matchId = searchMatches[searchCursor];
+      const allIds = Array.from(turnHistory.keys());
+      const posFromEnd = allIds.length - allIds.indexOf(matchId);
+      if (posFromEnd > visibleTurnLimit) {
+        visibleTurnLimit = posFromEnd + 20;
+        renderAllTurns(true);
+      }
+      const row = document.getElementById(`turn-${matchId}`);
+      if (row) {
+        row.classList.add("search-hit");
+        row.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }
+
+    function runSearch(keepCursor = false) {
+      const q = normalizeSearchText(els.searchInput.value.trim());
+      searchMatches = [];
+      if (!q) {
+        searchCursor = -1;
+        clearSearchHighlights();
+        els.searchCount.textContent = "0 / 0";
+        return;
+      }
+      for (const msg of turnHistory.values()) {
+        const hay = normalizeSearchText(`${msg.en_text || ""} ${msg.es_text || ""} ${msg.speaker || ""}`);
+        if (hay.includes(q)) {
+          searchMatches.push(msg.id);
+        }
+      }
+      if (!searchMatches.length) {
+        searchCursor = -1;
+        clearSearchHighlights();
+        els.searchCount.textContent = "0 / 0";
+        return;
+      }
+      const nextIdx = keepCursor && searchCursor >= 0 ? searchCursor : searchMatches.length - 1;
+      goToSearchMatch(nextIdx);
+    }
+
+    function openSearchBar() {
+      els.searchBar.classList.add("open");
+      els.searchInput.focus();
+      els.searchInput.select();
+    }
+
+    function closeSearchBar() {
+      els.searchBar.classList.remove("open");
+      clearSearchHighlights();
+      els.searchCount.textContent = "0 / 0";
+      searchMatches = [];
+      searchCursor = -1;
+    }
+
+    els.searchBtn.addEventListener("click", () => {
+      if (els.searchBar.classList.contains("open")) closeSearchBar();
+      else openSearchBar();
+    });
+    els.searchCloseBtn.addEventListener("click", closeSearchBar);
+    els.searchInput.addEventListener("input", () => runSearch(false));
+    els.searchInput.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        if (ev.shiftKey) goToSearchMatch(searchCursor - 1);
+        else goToSearchMatch(searchCursor + 1);
+      } else if (ev.key === "Escape") {
+        ev.preventDefault();
+        closeSearchBar();
+      }
+    });
+    els.searchPrevBtn.addEventListener("click", () => goToSearchMatch(searchCursor - 1));
+    els.searchNextBtn.addEventListener("click", () => goToSearchMatch(searchCursor + 1));
+
+    function latestFinalTurnId() {
+      const finals = Array.from(turnHistory.values()).filter((t) => t.type === "final");
+      return finals.length ? finals[finals.length - 1].id : null;
+    }
+
+    document.addEventListener("keydown", (ev) => {
+      const mod = ev.ctrlKey || ev.metaKey;
+      if (mod && ev.key.toLowerCase() === "f" && !els.memoryModal.classList.contains("open")) {
+        ev.preventDefault();
+        openSearchBar();
+        return;
+      }
+      if (ev.key === "Escape") {
+        if (els.searchBar.classList.contains("open")) {
+          closeSearchBar();
+          return;
+        }
+        if (els.memoryModal.classList.contains("open")) {
+          els.memoryModal.classList.remove("open");
+          return;
+        }
+      }
+      if (ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+        const k = ev.key.toLowerCase();
+        if (k === "s") {
+          ev.preventDefault();
+          els.toggleRunBtn.click();
+        } else if (k === "d") {
+          ev.preventDefault();
+          els.scratchpadBtn.click();
+        } else if (k === "p") {
+          ev.preventDefault();
+          els.pipBtn.click();
+        } else if (k === "b") {
+          const tid = latestFinalTurnId();
+          if (tid) {
+            ev.preventDefault();
+            boostTurn(tid);
+          }
+        } else if (k === "f") {
+          const tid = latestFinalTurnId();
+          if (tid) {
+            ev.preventDefault();
+            flagTurn(tid);
+          }
+        }
+      }
+    });
+
+    async function checkAppUpdate() {
+      try {
+        const resp = await fetch("/api/version");
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (data && data.update_available && data.latest) {
+          els.updateBadge.textContent = `⬆ Nueva versión ${data.latest}`;
+          els.updateBadge.href = data.release_url || "https://interpretatease.vercel.app/#descargas";
+          els.updateBadge.title = `Actualiza desde ${data.current} a ${data.latest}`;
+          els.updateBadge.classList.add("visible");
+        }
+      } catch (_) {}
+    }
+
     // Notify backend to shut down when closing the window
     window.addEventListener("pagehide", () => {
       navigator.sendBeacon("/api/shutdown", "");
@@ -3003,6 +3273,7 @@
 
     loadSettingsLocal();
     refreshMemorySummary();
+    checkAppUpdate();
     syncConfigWithServer().then(() => loadDevices()).then(connectWebSocket);
   </script>
 </body>

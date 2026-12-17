@@ -20,7 +20,8 @@ from whisperlivekit.interpreter.launcher import _StreamToLogger
 from whisperlivekit.interpreter.medications import repair_medication_stt
 from whisperlivekit.interpreter.memory import InterpreterMemory
 from whisperlivekit.interpreter.model_pack import _sha256_file, get_expected_pack_sha256
-from whisperlivekit.interpreter.server import configure_interpreter_logging, create_app
+from whisperlivekit.interpreter.server import APP_VERSION, configure_interpreter_logging, create_app
+from whisperlivekit.interpreter.streaming_stt import build_hotwords_string, encode_hotword_bpe
 
 
 def _test_pure_numpy_dsp() -> None:
@@ -100,6 +101,35 @@ def _test_model_pack_sha(tmp_dir: Path) -> None:
     assert len(get_expected_pack_sha256()) == 64
 
 
+def _test_hotwords_bpe() -> None:
+    vocab = {"\u2581pa", "ra", "ce", "ta", "mol", "\u2581co", "pay"}
+    assert encode_hotword_bpe("paracetamol", vocab) == "\u2581pa ra ce ta mol"
+    assert encode_hotword_bpe("unknownword", vocab) == ""
+    hw = build_hotwords_string(["paracetamol", "paracetamol", "copay", "unknownword"], vocab)
+    assert "\u2581pa ra ce ta mol :1.6" in hw and "\u2581co pay :1.6" in hw and hw.count("mol") == 1
+
+
+def _test_memory_import_export(tmp_dir: Path) -> None:
+    src_db = InterpreterMemory(db_path=tmp_dir / "src.db")
+    dst_db = InterpreterMemory(db_path=tmp_dir / "dst.db")
+    try:
+        src_db.approve_phrase("Custom intake phrase", "Frase de ingreso personalizada", "en", "es", "medical")
+        src_db.add_term("copay_custom", "copago personalizado", "en", "es", "insurance_finance")
+        bundle = src_db.export_bundle()
+        csv_text = src_db.export_csv()
+        assert "Custom intake phrase" in csv_text and "copay_custom" in csv_text
+
+        res_json = dst_db.import_bundle(bundle)
+        assert res_json["phrases"] >= 1 and res_json["terms"] >= 1
+        assert dst_db.lookup_exact_phrase("Custom intake phrase", "en", "es") == "Frase de ingreso personalizada"
+
+        res_csv = dst_db.import_csv(csv_text)
+        assert res_csv["phrases"] >= 1 and res_csv["terms"] >= 1
+    finally:
+        src_db.close()
+        dst_db.close()
+
+
 def main() -> None:
     assert (
         repair_medication_stt("Yes, paracetal, parasitamol, ibuprofin.", "en", True)
@@ -108,10 +138,12 @@ def main() -> None:
     assert "fiebre" in normalize_spanish_regionalisms("Tengo gripa y calentura").lower()
 
     _test_pure_numpy_dsp()
+    _test_hotwords_bpe()
 
     with tempfile.TemporaryDirectory(prefix="ci_wlk_", ignore_cleanup_errors=True) as td:
         td_path = Path(td)
         _test_memory_ram_glossary(td_path)
+        _test_memory_import_export(td_path)
         _test_stdio_logger_rollover(td_path)
         _test_model_pack_sha(td_path)
 
@@ -131,6 +163,9 @@ def main() -> None:
                 assert 'id="scratchpadBtn"' in ui.text and 'id="scratchpadPanel"' in ui.text
                 assert 'id="pipBtn"' in ui.text and "documentPictureInPicture" in ui.text
                 assert "extractCriticalDataFromTurn" in ui.text and "openFloatingPiP" in ui.text
+                assert 'id="searchBar"' in ui.text and 'id="searchInput"' in ui.text
+                assert 'id="importMemoryFile"' in ui.text and 'id="updateBadge"' in ui.text
+                assert "checkAppUpdate" in ui.text
                 assert client.get("/favicon.png").status_code == 200
 
                 # Masked API keys & non-destructive blank saves
@@ -190,6 +225,20 @@ def main() -> None:
                     headers={"Origin": "http://127.0.0.1:8765"},
                 )
                 assert r_tr.status_code == 200 and r_tr.json()["translation"] == "Tome una tableta al día"
+
+                # Memory export/import & version check endpoints
+                exp_json = client.get("/api/memory/export?format=json")
+                assert exp_json.status_code == 200 and "phrases" in exp_json.json()
+                exp_csv = client.get("/api/memory/export?format=csv")
+                assert exp_csv.status_code == 200 and "type,src_lang,tgt_lang" in exp_csv.text
+                imp_res = client.post(
+                    "/api/memory/import",
+                    json={"terms": [{"source_term": "xtest", "target_term": "xprueba", "src_lang": "en", "tgt_lang": "es"}]},
+                    headers={"Origin": "http://127.0.0.1:8765"},
+                )
+                assert imp_res.status_code == 200 and imp_res.json()["imported"]["terms"] == 1
+                ver = client.get("/api/version")
+                assert ver.status_code == 200 and ver.json()["current"] == APP_VERSION
 
                 # Origin protection blocks untrusted cross-origin POST/WS
                 r_evil = client.post("/api/shutdown?immediate=true", headers={"Origin": "https://evil.example"})

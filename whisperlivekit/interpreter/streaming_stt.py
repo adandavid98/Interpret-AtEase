@@ -44,6 +44,76 @@ _MAX_DUAL_SAMPLES = 24000   # 1.50 s
 _PARTIAL_EMIT_INTERVAL_S = 0.06
 _PARTIAL_TRANS_INTERVAL_S = 0.22
 
+_CORE_HOTWORDS_EN = (
+    "paracetamol", "acetaminophen", "ibuprofen", "amoxicillin", "metformin",
+    "omeprazole", "lisinopril", "losartan", "albuterol", "insulin", "prednisone",
+    "gabapentin", "azithromycin", "atorvastatin", "levothyroxine", "naproxen",
+    "copay", "deductible", "subpoena", "arraignment", "allergic", "dosage",
+)
+_CORE_HOTWORDS_ES = (
+    "paracetamol", "acetaminofen", "ibuprofeno", "amoxicilina", "metformina",
+    "omeprazol", "losartan", "salbutamol", "insulina", "prednisona",
+    "gabapentina", "azitromicina", "copago", "deducible", "aseguranza",
+    "calentura", "gripa", "alergia", "receta", "audiencia", "fianza",
+)
+
+
+def encode_hotword_bpe(phrase: str, vocab_set: set[str]) -> str:
+    """Encode a word or short phrase into BPE tokens present in Zipformer's tokens.txt."""
+    tokens_out: List[str] = []
+    for word in (phrase or "").strip().split():
+        s = "\u2581" + re.sub(r"[^\wáéíóúüñ'-]", "", word.lower())
+        if len(s) <= 1:
+            return ""
+        i = 0
+        while i < len(s):
+            matched = None
+            for end in range(len(s), i, -1):
+                cand = s[i:end]
+                if cand in vocab_set:
+                    matched = cand
+                    i = end
+                    break
+            if matched is None:
+                return ""
+            tokens_out.append(matched)
+    return " ".join(tokens_out)
+
+
+def build_hotwords_string(
+    phrases: List[str], vocab_set: set[str], score: float = 1.6, max_items: int = 40
+) -> str:
+    """Format deduplicated BPE hotword lines for sherpa-onnx create_stream()."""
+    if not vocab_set or not phrases:
+        return ""
+    lines: List[str] = []
+    seen: set[str] = set()
+    for p in phrases:
+        clean = " ".join((p or "").split()).strip()
+        if len(clean) < 3 or len(clean) > 36:
+            continue
+        key = clean.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        encoded = encode_hotword_bpe(clean, vocab_set)
+        if encoded:
+            lines.append(f"{encoded} :{score:.1f}")
+            if len(lines) >= max_items:
+                break
+    return "\n".join(lines)
+
+
+def _load_vocab_tokens(tokens_path: Path) -> set[str]:
+    try:
+        return {
+            line.split()[0]
+            for line in tokens_path.read_text(encoding="utf-8", errors="replace").splitlines()
+            if line.strip()
+        }
+    except Exception:
+        return set()
+
 _EN_LEXICON = frozenset({
     "the", "and", "that", "have", "for", "not", "with", "you", "this", "but",
     "his", "from", "they", "say", "her", "she", "will", "one", "all", "would",
@@ -219,7 +289,7 @@ def _load_zipformer_recognizer(
 ) -> Any:
     import sherpa_onnx
 
-    kwargs = dict(
+    base_kwargs = dict(
         tokens=str(model_dir / "tokens.txt"),
         encoder=str(model_dir / encoder_name),
         decoder=str(model_dir / decoder_name),
@@ -227,17 +297,23 @@ def _load_zipformer_recognizer(
         num_threads=num_threads,
         sample_rate=TARGET_SAMPLE_RATE,
         feature_dim=80,
-        decoding_method="greedy_search",
         provider="cpu",
     )
-    for mtype in ("zipformer2", "zipformer", None):
-        try:
-            if mtype:
-                return sherpa_onnx.OnlineRecognizer.from_transducer(**kwargs, model_type=mtype)
-            return sherpa_onnx.OnlineRecognizer.from_transducer(**kwargs)
-        except Exception:
-            continue
-    return sherpa_onnx.OnlineRecognizer.from_transducer(**kwargs)
+    beam_kwargs = dict(
+        **base_kwargs,
+        decoding_method="modified_beam_search",
+        max_active_paths=4,
+        hotwords_score=1.5,
+    )
+    for kwargs in (beam_kwargs, dict(**base_kwargs, decoding_method="greedy_search")):
+        for mtype in ("zipformer2", "zipformer", None):
+            try:
+                if mtype:
+                    return sherpa_onnx.OnlineRecognizer.from_transducer(**kwargs, model_type=mtype)
+                return sherpa_onnx.OnlineRecognizer.from_transducer(**kwargs)
+            except Exception:
+                continue
+    return sherpa_onnx.OnlineRecognizer.from_transducer(**base_kwargs, decoding_method="greedy_search")
 
 
 class BilingualZipformerEngine:
@@ -249,6 +325,8 @@ class BilingualZipformerEngine:
         self._trans_lock = threading.Lock()
         self._en_recognizer: Any = None
         self._es_recognizer: Any = None
+        self._en_vocab: set[str] = set()
+        self._es_vocab: set[str] = set()
         self._states: Dict[str, _ChannelStreamState] = {}
         self._trans_states: Dict[str, _TurnTransState] = {}
 
@@ -293,6 +371,7 @@ class BilingualZipformerEngine:
                         )
                     if en_dir is None:
                         en_dir = self._download_hf_fallback(ZIPFORMER_EN_REPO, _EN_MODEL_FILES)
+                    self._en_vocab = _load_vocab_tokens(en_dir / "tokens.txt")
                     self._en_recognizer = _load_zipformer_recognizer(
                         en_dir, _EN_MODEL_FILES[0], _EN_MODEL_FILES[1], _EN_MODEL_FILES[2], num_threads=2
                     )
@@ -306,6 +385,7 @@ class BilingualZipformerEngine:
                         )
                     if es_dir is None:
                         es_dir = self._download_hf_fallback(ZIPFORMER_ES_REPO, _ES_MODEL_FILES)
+                    self._es_vocab = _load_vocab_tokens(es_dir / "tokens.txt")
                     self._es_recognizer = _load_zipformer_recognizer(
                         es_dir, _ES_MODEL_FILES[0], _ES_MODEL_FILES[1], _ES_MODEL_FILES[2], num_threads=2
                     )
@@ -425,12 +505,49 @@ class BilingualZipformerEngine:
 
             return translated_full, total_ms
 
-    def _get_or_create_state(self, source_tag: str) -> _ChannelStreamState:
+    def _build_turn_hotwords(
+        self,
+        lang: str,
+        context_prompt: str = "",
+        domain: str = "auto",
+        memory: Optional[Any] = None,
+    ) -> str:
+        vocab = self._en_vocab if lang == "en" else self._es_vocab
+        if not vocab:
+            return ""
+        candidates: List[str] = []
+        if context_prompt:
+            candidates.extend(p.strip() for p in re.split(r"[,;\n]+", context_prompt) if p.strip())
+        if memory is not None:
+            try:
+                candidates.extend(memory.get_learned_stt_terms(domain, limit=18))
+            except Exception:
+                pass
+        candidates.extend(_CORE_HOTWORDS_EN if lang == "en" else _CORE_HOTWORDS_ES)
+        return build_hotwords_string(candidates, vocab, score=1.6, max_items=40)
+
+    def _create_stream_with_hotwords(self, recognizer: Any, hotwords: str) -> Any:
+        if hotwords:
+            try:
+                return recognizer.create_stream(hotwords)
+            except Exception:
+                pass
+        return recognizer.create_stream()
+
+    def _get_or_create_state(
+        self,
+        source_tag: str,
+        context_prompt: str = "",
+        domain: str = "auto",
+        memory: Optional[Any] = None,
+    ) -> _ChannelStreamState:
         state = self._states.get(source_tag)
         if state is None:
+            en_hw = self._build_turn_hotwords("en", context_prompt, domain, memory)
+            es_hw = self._build_turn_hotwords("es", context_prompt, domain, memory)
             state = _ChannelStreamState(
-                en_stream=self._en_recognizer.create_stream(),
-                es_stream=self._es_recognizer.create_stream(),
+                en_stream=self._create_stream_with_hotwords(self._en_recognizer, en_hw),
+                es_stream=self._create_stream_with_hotwords(self._es_recognizer, es_hw),
             )
             self._states[source_tag] = state
         return state
@@ -480,6 +597,8 @@ class BilingualZipformerEngine:
         local_translator: str = "opus",
         memory: Optional[Any] = None,
         status_cb: Optional[Callable[[str], None]] = None,
+        context_prompt: str = "",
+        domain: str = "auto",
     ) -> Optional[InterpreterResult]:
         self.ensure_loaded(
             need_translation=translate,
@@ -488,7 +607,12 @@ class BilingualZipformerEngine:
         )
 
         with self._lock:
-            state = self._get_or_create_state(source_tag)
+            state = self._get_or_create_state(
+                source_tag,
+                context_prompt=context_prompt,
+                domain=domain,
+                memory=memory,
+            )
             t_stt0 = time.perf_counter()
 
             samples = np.asarray(chunk_16k, dtype=np.float32).reshape(-1)

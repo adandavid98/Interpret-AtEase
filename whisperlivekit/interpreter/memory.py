@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import logging
 import os
 import re
@@ -735,3 +737,116 @@ class InterpreterMemory:
             "auto_vocab_active": int(auto_active),
             "top_vocab": top_vocab,
         }
+
+    def export_bundle(self) -> Dict[str, Any]:
+        """Return full approved phrases and glossary terms as a portable JSON-serializable dict."""
+        with self._lock:
+            phrases = [
+                dict(r)
+                for r in self._conn.execute(
+                    "SELECT src_lang, tgt_lang, source_text, target_text, domain FROM approved_phrases ORDER BY id ASC"
+                ).fetchall()
+            ]
+            terms = [
+                dict(r)
+                for r in self._conn.execute(
+                    "SELECT src_lang, tgt_lang, source_term, target_term, domain FROM glossary_terms ORDER BY id ASC"
+                ).fetchall()
+            ]
+        return {"version": 1, "phrases": phrases, "terms": terms}
+
+    def export_csv(self) -> str:
+        """Return all approved phrases and glossary terms formatted as UTF-8 CSV."""
+        bundle = self.export_bundle()
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(["type", "src_lang", "tgt_lang", "source", "target", "domain"])
+        for ph in bundle["phrases"]:
+            writer.writerow([
+                "phrase",
+                ph["src_lang"],
+                ph["tgt_lang"],
+                ph["source_text"],
+                ph["target_text"],
+                ph.get("domain") or "auto",
+            ])
+        for tm in bundle["terms"]:
+            writer.writerow([
+                "term",
+                tm["src_lang"],
+                tm["tgt_lang"],
+                tm["source_term"],
+                tm["target_term"],
+                tm.get("domain") or "auto",
+            ])
+        return buf.getvalue()
+
+    def import_bundle(self, data: Dict[str, Any]) -> Dict[str, int]:
+        """Import approved phrases and glossary terms from an exported JSON bundle."""
+        added_phrases = 0
+        added_terms = 0
+        for ph in data.get("phrases") or []:
+            if not isinstance(ph, dict):
+                continue
+            src = (ph.get("source_text") or "").strip()
+            tgt = (ph.get("target_text") or "").strip()
+            if not src or not tgt:
+                continue
+            try:
+                self.approve_phrase(
+                    src,
+                    tgt,
+                    ph.get("src_lang", "en"),
+                    ph.get("tgt_lang", "es"),
+                    ph.get("domain", "auto"),
+                )
+                added_phrases += 1
+            except ValueError:
+                continue
+        for tm in data.get("terms") or []:
+            if not isinstance(tm, dict):
+                continue
+            src = (tm.get("source_term") or "").strip()
+            tgt = (tm.get("target_term") or "").strip()
+            if not src or not tgt:
+                continue
+            try:
+                self.add_term(
+                    src,
+                    tgt,
+                    tm.get("src_lang", "en"),
+                    tm.get("tgt_lang", "es"),
+                    tm.get("domain", "auto"),
+                )
+                added_terms += 1
+            except ValueError:
+                continue
+        return {"phrases": added_phrases, "terms": added_terms}
+
+    def import_csv(self, csv_text: str) -> Dict[str, int]:
+        """Import phrases and glossary terms from CSV text exported by Interpret-AtEase."""
+        cleaned = (csv_text or "").lstrip("\ufeff")
+        reader = csv.DictReader(io.StringIO(cleaned))
+        added_phrases = 0
+        added_terms = 0
+        for row in reader:
+            if not isinstance(row, dict):
+                continue
+            kind = (row.get("type") or "phrase").strip().lower()
+            src = (row.get("source") or row.get("source_text") or row.get("source_term") or "").strip()
+            tgt = (row.get("target") or row.get("target_text") or row.get("target_term") or "").strip()
+            src_lang = (row.get("src_lang") or "en").strip().lower()
+            tgt_lang = (row.get("tgt_lang") or ("es" if src_lang == "en" else "en")).strip().lower()
+            domain = (row.get("domain") or "auto").strip().lower() or "auto"
+            if not src or not tgt:
+                continue
+            try:
+                if kind == "term":
+                    self.add_term(src, tgt, src_lang, tgt_lang, domain)
+                    added_terms += 1
+                else:
+                    self.approve_phrase(src, tgt, src_lang, tgt_lang, domain)
+                    added_phrases += 1
+            except ValueError:
+                continue
+        return {"phrases": added_phrases, "terms": added_terms}

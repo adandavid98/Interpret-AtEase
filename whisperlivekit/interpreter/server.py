@@ -33,6 +33,18 @@ from whisperlivekit.interpreter.model_pack import find_local_zipformer_dir
 from whisperlivekit.interpreter.streaming_stt import BilingualZipformerEngine
 
 logger = logging.getLogger(__name__)
+APP_VERSION = "1.0.0"
+_VERSION_CACHE: Dict[str, Any] = {"checked_at": 0.0, "payload": None}
+_VERSION_CACHE_LOCK = threading.Lock()
+
+
+def _parse_semver(tag: str) -> tuple[int, ...]:
+    nums = [int(x) for x in __import__("re").findall(r"\d+", tag or "")]
+    return tuple(nums[:3]) if nums else (0,)
+
+
+def _is_newer_version(latest: str, current: str) -> bool:
+    return _parse_semver(latest) > _parse_semver(current)
 
 def _resolve_asset(filename: str) -> Path:
     meipass = getattr(sys, "_MEIPASS", None)
@@ -551,6 +563,8 @@ class InterpreterController:
                         local_translator=cfg.get("local_translator", "opus"),
                         memory=self.memory,
                         status_cb=lambda msg: self._emit_status("loading", msg),
+                        context_prompt=context_prompt,
+                        domain=active_domain,
                     )
                 elif mode == "gemini":
                     res = self._gemini_engine.process(
@@ -986,6 +1000,75 @@ def create_app(
         ctrl: InterpreterController = app.state.controller
         added = ctrl.memory.seed_builtin_knowledge(force=True)
         return JSONResponse({"ok": True, "added": added, "summary": ctrl.memory.get_summary()})
+
+    @app.get("/api/memory/export")
+    async def export_memory(format: str = Query(default="json")) -> Response:
+        ctrl: InterpreterController = app.state.controller
+        fmt = (format or "json").strip().lower()
+        if fmt == "csv":
+            csv_data = "\ufeff" + ctrl.memory.export_csv()
+            return Response(
+                content=csv_data.encode("utf-8"),
+                media_type="text/csv; charset=utf-8",
+                headers={"Content-Disposition": 'attachment; filename="interpret_atease_memory.csv"'},
+            )
+        bundle = ctrl.memory.export_bundle()
+        return Response(
+            content=json.dumps(bundle, ensure_ascii=False, indent=2).encode("utf-8"),
+            media_type="application/json; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="interpret_atease_memory.json"'},
+        )
+
+    @app.post("/api/memory/import")
+    async def import_memory(payload: Dict[str, Any] = Body(...)) -> JSONResponse:
+        ctrl: InterpreterController = app.state.controller
+        try:
+            if isinstance(payload.get("csv"), str):
+                counts = ctrl.memory.import_csv(payload["csv"])
+            else:
+                counts = ctrl.memory.import_bundle(payload)
+            return JSONResponse({"ok": True, "imported": counts, "summary": ctrl.memory.get_summary()})
+        except Exception as exc:
+            return JSONResponse({"error": f"No se pudo importar el archivo: {exc}"}, status_code=400)
+
+    @app.get("/api/version")
+    async def check_version() -> JSONResponse:
+        now = time.monotonic()
+        with _VERSION_CACHE_LOCK:
+            cached = _VERSION_CACHE.get("payload")
+            if cached is not None and (now - _VERSION_CACHE.get("checked_at", 0.0)) < 21600.0:
+                return JSONResponse(cached)
+
+        def _fetch_latest() -> Dict[str, Any]:
+            result = {
+                "current": APP_VERSION,
+                "latest": APP_VERSION,
+                "update_available": False,
+                "release_url": "https://interpretatease.vercel.app/#descargas",
+            }
+            try:
+                import requests
+
+                resp = requests.get(
+                    "https://api.github.com/repos/adandavid98/Interpret-AtEase/releases/latest",
+                    headers={"Accept": "application/vnd.github+json"},
+                    timeout=3,
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    latest_tag = str(data.get("tag_name") or "").strip()
+                    if latest_tag:
+                        result["latest"] = latest_tag
+                        result["update_available"] = _is_newer_version(latest_tag, APP_VERSION)
+            except Exception:
+                pass
+            return result
+
+        payload = await asyncio.to_thread(_fetch_latest)
+        with _VERSION_CACHE_LOCK:
+            _VERSION_CACHE["checked_at"] = time.monotonic()
+            _VERSION_CACHE["payload"] = payload
+        return JSONResponse(payload)
 
     @app.post("/api/boost")
     async def manual_boost(payload: Dict[str, Any] = Body(...)) -> JSONResponse:
