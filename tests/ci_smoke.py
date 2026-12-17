@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 from fastapi.testclient import TestClient
 
+from whisperlivekit.interpreter.ai_booster import AIBoosterEngine
 from whisperlivekit.interpreter.audio_capture import (
     _StatefulResampler,
     _StreamingVoiceEnhancer,
@@ -130,6 +131,27 @@ def _test_memory_import_export(tmp_dir: Path) -> None:
         dst_db.close()
 
 
+def _test_groq_model_resolution() -> None:
+    k1, b1, m1 = AIBoosterEngine.resolve_provider_credentials(
+        "groq",
+        {
+            "api_key": "gsk_test123",
+            "api_base_url": "https://api.groq.com/openai/v1",
+            "api_translate_model": "gpt-4o-mini",
+        },
+    )
+    assert k1 == "gsk_test123" and b1 == "https://api.groq.com/openai/v1" and m1 == "openai/gpt-oss-20b", (k1, b1, m1)
+    k2, b2, m2 = AIBoosterEngine.resolve_provider_credentials(
+        "groq",
+        {
+            "api_key": "gsk_test456",
+            "api_base_url": "https://api.openai.com/v1",
+            "api_translate_model": "gpt-4o-mini",
+        },
+    )
+    assert k2 == "gsk_test456" and b2 == "https://api.groq.com/openai/v1" and m2 == "openai/gpt-oss-20b", (k2, b2, m2)
+
+
 def main() -> None:
     assert (
         repair_medication_stt("Yes, paracetal, parasitamol, ibuprofin.", "en", True)
@@ -139,6 +161,7 @@ def main() -> None:
 
     _test_pure_numpy_dsp()
     _test_hotwords_bpe()
+    _test_groq_model_resolution()
 
     with tempfile.TemporaryDirectory(prefix="ci_wlk_", ignore_cleanup_errors=True) as td:
         td_path = Path(td)

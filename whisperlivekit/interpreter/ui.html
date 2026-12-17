@@ -1762,9 +1762,28 @@
             ? "openai/gpt-oss-20b"
             : cfg.api_translate_model;
         }
+        reconcileGroqInputs();
       } catch (_) {}
       applyColumnView();
       toggleApiBox();
+    }
+
+    function reconcileGroqInputs() {
+      const k = (els.apiKey.value || "").trim();
+      const base = (els.apiBaseUrl.value || "").trim().toLowerCase();
+      if (k.startsWith("gsk_") && (!base || base.includes("openai.com"))) {
+        els.apiBaseUrl.value = "https://api.groq.com/openai/v1";
+      }
+      if ((els.apiBaseUrl.value || "").toLowerCase().includes("groq.com")) {
+        const stt = (els.apiSttModel.value || "").trim();
+        const tr = (els.apiTranslateModel.value || "").trim();
+        if (!stt || stt === "whisper-1") {
+          els.apiSttModel.value = "whisper-large-v3-turbo";
+        }
+        if (!tr || tr === "llama-3.1-8b-instant" || /^(gpt-4|gpt-3\.5|o1|o3)/i.test(tr)) {
+          els.apiTranslateModel.value = "openai/gpt-oss-20b";
+        }
+      }
     }
 
     function applyColumnView() {
@@ -1897,12 +1916,19 @@
         const pendingLegacyGem = els.geminiApiKey.value.trim() && !srv.has_gemini_key;
         const pendingLegacyApi = els.apiKey.value.trim() && !srv.has_api_key;
 
-        if (srv.api_base_url && !localStorage.getItem(STORAGE_KEY)) {
+        if (srv.api_base_url && (!localStorage.getItem(STORAGE_KEY) || (srv.api_base_url || "").includes("groq.com"))) {
           els.apiBaseUrl.value = srv.api_base_url;
+        }
+        if (srv.api_stt_model && (!localStorage.getItem(STORAGE_KEY) || (srv.api_base_url || "").includes("groq.com"))) {
+          els.apiSttModel.value = srv.api_stt_model;
+        }
+        if (srv.api_translate_model && (!localStorage.getItem(STORAGE_KEY) || (srv.api_base_url || "").includes("groq.com"))) {
+          els.apiTranslateModel.value = srv.api_translate_model;
         }
         if (srv.gemini_model && !localStorage.getItem(STORAGE_KEY)) {
           els.geminiModel.value = srv.gemini_model;
         }
+        reconcileGroqInputs();
 
         if (pendingLegacyGem || pendingLegacyApi) {
           await persistConfigToServer(true);
@@ -2281,6 +2307,15 @@
       pushConfig();
     });
 
+    els.apiKey.addEventListener("input", () => {
+      reconcileGroqInputs();
+      updateKeyStatusBadges();
+    });
+    els.apiBaseUrl.addEventListener("change", () => {
+      reconcileGroqInputs();
+      pushConfig();
+    });
+
     [
       els.audioSource,
       els.domainSelect,
@@ -2296,7 +2331,6 @@
       els.contextPrompt,
       els.geminiApiKey,
       els.geminiModel,
-      els.apiBaseUrl,
       els.apiKey,
       els.apiSttModel,
       els.apiTranslateModel,

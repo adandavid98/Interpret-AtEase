@@ -158,12 +158,16 @@ class AIBoosterEngine:
         key = (cfg.get("api_key") or "").strip()
         base_url = (cfg.get("api_base_url") or "").strip().rstrip("/")
         model = (cfg.get("api_translate_model") or "").strip()
-        if not base_url or (base_url == "https://api.openai.com/v1" and key.startswith("gsk_")):
+        is_groq = "groq.com" in base_url.lower() or key.startswith("gsk_")
+        if not base_url or (key.startswith("gsk_") and "openai.com" in base_url.lower()):
             base_url = "https://api.groq.com/openai/v1"
-            if not model or model == "gpt-4o-mini" or model in _RETIRED_GROQ_MODELS:
+        if is_groq:
+            if (
+                not model
+                or model in _RETIRED_GROQ_MODELS
+                or model.startswith(("gpt-4", "gpt-3.5", "o1", "o3"))
+            ):
                 model = "openai/gpt-oss-20b"
-        elif "groq.com" in base_url and (not model or model in _RETIRED_GROQ_MODELS):
-            model = "openai/gpt-oss-20b"
         elif not model:
             model = "gpt-4o-mini"
         return key, base_url, model

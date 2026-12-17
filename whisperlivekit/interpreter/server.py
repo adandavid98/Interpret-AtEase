@@ -655,6 +655,20 @@ class InterpreterController:
             return "openai/gpt-oss-20b"
         return val
 
+    def _reconcile_provider_models(self) -> None:
+        key = str(self.config.get("api_key") or "").strip()
+        base_url = str(self.config.get("api_base_url") or "").strip().rstrip("/")
+        if key.startswith("gsk_") and (not base_url or "openai.com" in base_url.lower()):
+            base_url = "https://api.groq.com/openai/v1"
+            self.config["api_base_url"] = base_url
+        if "groq.com" in base_url.lower():
+            stt = str(self.config.get("api_stt_model") or "").strip()
+            tr = str(self.config.get("api_translate_model") or "").strip()
+            if not stt or stt == "whisper-1":
+                self.config["api_stt_model"] = "whisper-large-v3-turbo"
+            if not tr or tr == "llama-3.1-8b-instant" or tr.startswith(("gpt-4", "gpt-3.5", "o1", "o3")):
+                self.config["api_translate_model"] = "openai/gpt-oss-20b"
+
     def _load_persisted_config(self) -> None:
         if not self._config_path.is_file():
             return
@@ -664,6 +678,7 @@ class InterpreterController:
                 for k, v in data.items():
                     if k in self.config:
                         self.config[k] = self._normalize_config_value(k, v)
+                self._reconcile_provider_models()
         except Exception:
             logger.debug("No se pudo leer config persistente en %s", self._config_path, exc_info=True)
 
@@ -694,6 +709,7 @@ class InterpreterController:
                 self.config[k] = raw
                 continue
             self.config[k] = self._normalize_config_value(k, v)
+        self._reconcile_provider_models()
         self._save_persisted_config()
         if self._capture.is_running:
             self._capture.update_silence_ms(int(self.config.get("silence_ms", 800)))
