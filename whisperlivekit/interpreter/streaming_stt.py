@@ -126,6 +126,9 @@ _EN_LEXICON = frozenset({
     "pain", "breath", "chest", "medication", "medicine", "appointment", "insurance",
     "blood", "pressure", "symptoms", "allergic", "taking", "need", "help", "feeling",
     "are", "was", "were", "has", "had", "been", "does", "did", "today", "here",
+    "i", "it", "is", "to", "of", "in", "on", "at", "by", "we", "he", "my",
+    "she", "so", "if", "or", "up", "got", "very", "much", "still", "because",
+    "right", "okay", "yeah", "actually", "really", "probably", "everything",
 })
 
 _ES_LEXICON = frozenset({
@@ -192,11 +195,30 @@ def _score_spanish_hypothesis(text: str) -> int:
 
 def choose_bilingual_language(en_text: str, es_text: str) -> Tuple[str, int]:
     """Compare EN vs ES streaming hypotheses and return (lang, confidence_margin)."""
-    en_score = _score_english_hypothesis(en_text)
-    es_score = _score_spanish_hypothesis(es_text)
+    en_clean = (en_text or "").strip()
+    es_clean = (es_text or "").strip()
+    en_score = _score_english_hypothesis(en_clean)
+    es_score = _score_spanish_hypothesis(es_clean)
+
+    # Guard: Zipformer-ES can transcribe short English openers phonetically before
+    # Zipformer-EN emits tokens. Never let ES outrank EN on English-only text.
+    if es_clean and not _ES_ACCENTS_RE.search(es_clean):
+        es_words = re.findall(r"[a-z]+", es_clean.lower())
+        es_lex = sum(1 for w in es_words if w in _ES_LEXICON and w not in _EN_LEXICON)
+        en_lex_in_es = sum(1 for w in es_words if w in _EN_LEXICON and w not in _ES_LEXICON)
+        if en_lex_in_es > es_lex or _EN_CONTRACT_RE.search(es_clean.lower()):
+            return "en", max(2, en_lex_in_es - es_lex + 1)
+
+    if not en_clean and es_clean:
+        es_words = re.findall(r"[a-z]+", _strip_accents(es_clean))
+        es_lex = sum(1 for w in es_words if w in _ES_LEXICON)
+        has_es_acc = bool(_ES_ACCENTS_RE.search(es_clean))
+        if es_lex == 0 and not has_es_acc:
+            return "en", 0
+
     if en_score == es_score:
         # Fallback tie-breaker using combined stopword/punctuation cues
-        best = _guess_en_or_es(f"{en_text} {es_text}")
+        best = _guess_en_or_es(f"{en_clean} {es_clean}")
         return best, 0
     if es_score > en_score:
         return "es", es_score - en_score
@@ -624,7 +646,7 @@ class BilingualZipformerEngine:
                     state.es_stream.accept_waveform(TARGET_SAMPLE_RATE, samples)
 
             if is_turn_end:
-                tail_pad = np.zeros(9600, dtype=np.float32)  # 0.6 s flush tail
+                tail_pad = np.zeros(12800, dtype=np.float32)  # 0.8 s flush tail
                 if state.locked_lang in (None, "en"):
                     state.en_stream.accept_waveform(TARGET_SAMPLE_RATE, tail_pad)
                     state.en_stream.input_finished()
@@ -642,8 +664,17 @@ class BilingualZipformerEngine:
                 en_text = self._decode_stream(self._en_recognizer, state.en_stream)
                 es_text = self._decode_stream(self._es_recognizer, state.es_stream)
                 cand_lang, margin = choose_bilingual_language(en_text, es_text)
-                if (state.speech_samples >= _MIN_LOCK_SAMPLES and margin >= 2) or (
-                    state.speech_samples >= _MAX_DUAL_SAMPLES
+                cand_text = es_text if cand_lang == "es" else en_text
+                can_lock_es = cand_lang != "es" or bool(
+                    _ES_ACCENTS_RE.search(cand_text)
+                    or any(
+                        w in _ES_LEXICON and w not in _EN_LEXICON
+                        for w in re.findall(r"[a-z]+", _strip_accents(cand_text))
+                    )
+                )
+                if (
+                    (state.speech_samples >= _MIN_LOCK_SAMPLES and margin >= 2 and can_lock_es)
+                    or (state.speech_samples >= _MAX_DUAL_SAMPLES and can_lock_es)
                 ):
                     state.locked_lang = cand_lang
 
@@ -654,10 +685,19 @@ class BilingualZipformerEngine:
             if detected_lang is None:
                 detected_lang, _ = choose_bilingual_language(en_text, es_text)
 
-            raw_text = _normalize_asr_case(
-                en_text if detected_lang == "en" else es_text,
-                detected_lang,
-            )
+            chosen_raw = en_text if detected_lang == "en" else es_text
+            if is_turn_end and chosen_raw:
+                # Final sanity check prevents Zipformer-ES from mislabeling English audio as ES
+                if detected_lang == "es" and (
+                    _score_english_hypothesis(chosen_raw) > _score_spanish_hypothesis(chosen_raw) + 1
+                ):
+                    detected_lang = "en"
+                elif detected_lang == "en" and (
+                    _score_spanish_hypothesis(chosen_raw) > _score_english_hypothesis(chosen_raw) + 1
+                ):
+                    detected_lang = "es"
+
+            raw_text = _normalize_asr_case(chosen_raw, detected_lang)
             raw_text = repair_medication_stt(raw_text, detected_lang, is_final=is_turn_end)
 
             now = time.monotonic()

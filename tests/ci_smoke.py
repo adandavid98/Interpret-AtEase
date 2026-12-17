@@ -22,7 +22,11 @@ from whisperlivekit.interpreter.medications import repair_medication_stt
 from whisperlivekit.interpreter.memory import InterpreterMemory
 from whisperlivekit.interpreter.model_pack import _sha256_file, get_expected_pack_sha256
 from whisperlivekit.interpreter.server import APP_VERSION, configure_interpreter_logging, create_app
-from whisperlivekit.interpreter.streaming_stt import build_hotwords_string, encode_hotword_bpe
+from whisperlivekit.interpreter.streaming_stt import (
+    build_hotwords_string,
+    choose_bilingual_language,
+    encode_hotword_bpe,
+)
 
 
 def _test_pure_numpy_dsp() -> None:
@@ -129,6 +133,18 @@ def _test_memory_import_export(tmp_dir: Path) -> None:
     finally:
         src_db.close()
         dst_db.close()
+
+
+    # Zipformer-ES outputting English opener must never lock as Spanish
+    lang1, margin1 = choose_bilingual_language("", "Those when you clad. Oh, you have to single.")
+    assert lang1 == "en", (lang1, margin1)
+    lang2, _ = choose_bilingual_language(
+        "I heard somewhere that you dropped out",
+        "I heard somewhere that you dropped out of college",
+    )
+    assert lang2 == "en", lang2
+    lang3, _ = choose_bilingual_language("Tengo dolor", "Tengo dolor de estómago desde ayer")
+    assert lang3 == "es", lang3
 
 
 def _test_groq_model_resolution() -> None:

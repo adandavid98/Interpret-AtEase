@@ -370,6 +370,14 @@ def build_gemini_instruction(
     )
 
 
+_NEUTRAL_ES_GUIDANCE = (
+    "Use clear, neutral Spanish understood across all Latin American countries without forcing awkward Spain-only phrasing. "
+    "Prefer consistent formal usted in adult medical/legal consultations unless addressing a child, and resolve "
+    'context-dependent expressions accurately (e.g. food vs medical context: "what did you have?" about a meal -> '
+    '"¿qué comió?", "dressing on the side" about salad -> "aderezo aparte"). '
+)
+
+
 def build_api_translate_system_prompt(
     domain_id: str,
     src_name: str,
@@ -391,7 +399,7 @@ def build_api_translate_system_prompt(
         f"{profile['rules']} "
         f"Preserve first-person voice, numbers, doses, dates, addresses, and negations verbatim. "
         f"{_MEDICATION_GUIDANCE}"
-        f"{_DIALECT_GUIDANCE if src_name == 'Spanish' else 'Use clear, neutral Spanish understood across all Latin American countries without forcing awkward Spain-only phrasing. '}"
+        f"{_DIALECT_GUIDANCE if src_name == 'Spanish' else _NEUTRAL_ES_GUIDANCE}"
         f"Translate EVERY sentence, including short greetings, affirmations, and closings (such as Okay, Right, Yes, No, Thank you, Goodbye) completely without omitting trailing words. "
         f"Translate the user's utterance faithfully from {src_name} to {tgt_name}.{glossary_line}{learned_line}{examples_line} "
         f"Output ONLY the translation with no quotes or commentary."

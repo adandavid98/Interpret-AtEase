@@ -320,8 +320,8 @@ class _ChannelPipeline:
         if rms > self._peak_rms:
             self._peak_rms = rms
         streaming = self.on_stream_chunk is not None
-        min_rms = 0.0022 if streaming else 0.0025
-        vad_thresh = 0.38 if streaming else 0.42
+        min_rms = (0.0016 if self._in_speech else 0.0022) if streaming else 0.0025
+        vad_thresh = (0.24 if self._in_speech else 0.36) if streaming else 0.42
         fallback_rms = 0.011 if streaming else 0.012
         if rms < min_rms:
             # Skip ONNX inference on near-zero digital silence
@@ -411,13 +411,17 @@ class _ChannelPipeline:
                         self._stream_frames.append(frame)
                         self._stream_samples += len(frame)
                         self._stream_turn_samples += len(frame)
-                        soft_silence = 0.20 if self._stream_turn_samples >= 128000 else self.silence_s
+                        soft_silence = (
+                            max(0.45, self.silence_s * 0.60)
+                            if self._stream_turn_samples >= 192000
+                            else self.silence_s
+                        )
                         if (now - self._last_speech_time) >= soft_silence:
                             self._flush_stream_chunk(is_turn_end=True)
                     else:
                         self._preroll.append(hp_frame)
 
-                if self._in_speech and self._stream_turn_samples >= 192000:  # 12s hard rollover
+                if self._in_speech and self._stream_turn_samples >= 288000:  # 18s hard rollover
                     self._flush_stream_chunk(is_turn_end=True)
                 elif self._in_speech and self._stream_samples >= 1024:  # ~64 ms real-time chunks
                     self._flush_stream_chunk(is_turn_end=False)
