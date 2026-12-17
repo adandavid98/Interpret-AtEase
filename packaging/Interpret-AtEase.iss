@@ -1,5 +1,5 @@
 #define MyAppName "Interpret-AtEase"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "Interpret-AtEase"
 #define MyAppURL "https://github.com/adandavid98/Interpret-AtEase"
 #define MyAppExeName "Interpret-AtEase.exe"

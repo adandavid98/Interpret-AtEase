@@ -33,7 +33,7 @@ from whisperlivekit.interpreter.model_pack import find_local_zipformer_dir
 from whisperlivekit.interpreter.streaming_stt import BilingualZipformerEngine
 
 logger = logging.getLogger(__name__)
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 _VERSION_CACHE: Dict[str, Any] = {"checked_at": 0.0, "payload": None}
 _VERSION_CACHE_LOCK = threading.Lock()
 
