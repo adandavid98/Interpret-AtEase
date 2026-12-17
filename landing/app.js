@@ -14,7 +14,7 @@
       theme_light: "Claro",
       theme_dark: "Oscuro",
       nav_cta: "Descargar .exe",
-      hero_badge: "v1.1.1 · Windows 64-bit · 100% Local y Gratis",
+      hero_badge: "v1.1.2 · Windows 64-bit · 100% Local y Gratis",
       hero_title_html: 'Intérprete <span class="gradient-text">Inglés ⇄ Español</span> en tiempo real, palabra por palabra.',
       hero_sub:
         "Diseñado para intérpretes profesionales de llamadas médicas, legales, escolares, enfermería, seguros y 911 en EE. UU. Captura directamente el audio de tu navegador o app de llamadas en Windows y muestra subtítulos y traducción en pantalla dividida sin costo por horas.",
@@ -117,7 +117,7 @@
       theme_light: "Light",
       theme_dark: "Dark",
       nav_cta: "Download .exe",
-      hero_badge: "v1.1.1 · Windows 64-bit · 100% Local & Free",
+      hero_badge: "v1.1.2 · Windows 64-bit · 100% Local & Free",
       hero_title_html: 'Real-time <span class="gradient-text">English ⇄ Spanish</span> interpreter, word by word.',
       hero_sub:
         "Built for US medical, legal, school, nursing, insurance, and 911 interpreters. Captures browser or desktop call audio directly on Windows and displays split-screen live captions + translation with zero per-minute cost.",
@@ -336,7 +336,7 @@
       clearTimeout(timer);
       if (!resp.ok) return;
       const rel = await resp.json();
-      const tag = rel.tag_name || "v1.1.1";
+      const tag = rel.tag_name || "v1.1.2";
       const dlTag = document.getElementById("dlVersionTag");
       if (dlTag) dlTag.textContent = tag;
 

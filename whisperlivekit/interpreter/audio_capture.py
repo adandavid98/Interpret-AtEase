@@ -412,8 +412,8 @@ class _ChannelPipeline:
                         self._stream_samples += len(frame)
                         self._stream_turn_samples += len(frame)
                         soft_silence = (
-                            max(0.45, self.silence_s * 0.60)
-                            if self._stream_turn_samples >= 192000
+                            max(0.35, min(0.45, self.silence_s * 0.55))
+                            if self._stream_turn_samples >= 112000
                             else self.silence_s
                         )
                         if (now - self._last_speech_time) >= soft_silence:
@@ -421,7 +421,7 @@ class _ChannelPipeline:
                     else:
                         self._preroll.append(hp_frame)
 
-                if self._in_speech and self._stream_turn_samples >= 288000:  # 18s hard rollover
+                if self._in_speech and self._stream_turn_samples >= 224000:  # 14s hard rollover
                     self._flush_stream_chunk(is_turn_end=True)
                 elif self._in_speech and self._stream_samples >= 1024:  # ~64 ms real-time chunks
                     self._flush_stream_chunk(is_turn_end=False)

@@ -129,6 +129,9 @@ _EN_LEXICON = frozenset({
     "i", "it", "is", "to", "of", "in", "on", "at", "by", "we", "he", "my",
     "she", "so", "if", "or", "up", "got", "very", "much", "still", "because",
     "right", "okay", "yeah", "actually", "really", "probably", "everything",
+    "an", "whatever", "possible", "should", "behind", "slightly", "concerns",
+    "wants", "happened", "myself", "wife", "children", "something", "another",
+    "interpreter", "message", "speaker", "side", "target", "language", "saw",
 })
 
 _ES_LEXICON = frozenset({
@@ -665,12 +668,13 @@ class BilingualZipformerEngine:
                 es_text = self._decode_stream(self._es_recognizer, state.es_stream)
                 cand_lang, margin = choose_bilingual_language(en_text, es_text)
                 cand_text = es_text if cand_lang == "es" else en_text
-                can_lock_es = cand_lang != "es" or bool(
-                    _ES_ACCENTS_RE.search(cand_text)
-                    or any(
-                        w in _ES_LEXICON and w not in _EN_LEXICON
-                        for w in re.findall(r"[a-z]+", _strip_accents(cand_text))
-                    )
+                cand_words = re.findall(r"[a-z]+", _strip_accents(cand_text))
+                es_only_hits = sum(1 for w in cand_words if w in _ES_LEXICON and w not in _EN_LEXICON)
+                en_only_hits = sum(1 for w in cand_words if w in _EN_LEXICON and w not in _ES_LEXICON)
+                can_lock_es = cand_lang != "es" or (
+                    len(cand_words) >= 2
+                    and (es_only_hits > 0 or bool(_ES_ACCENTS_RE.search(cand_text)))
+                    and en_only_hits == 0
                 )
                 if (
                     (state.speech_samples >= _MIN_LOCK_SAMPLES and margin >= 2 and can_lock_es)

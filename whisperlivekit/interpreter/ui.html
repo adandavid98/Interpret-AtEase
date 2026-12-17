@@ -1277,9 +1277,9 @@
             <div class="cfg-card">
               <div class="cfg-card-head">
                 <label for="silenceMs">Pausa para cerrar frase</label>
-                <span class="cfg-pill-val"><span id="silenceMsVal">800</span> ms</span>
+                <span class="cfg-pill-val"><span id="silenceMsVal">600</span> ms</span>
               </div>
-              <input id="silenceMs" type="range" min="400" max="2500" step="50" value="800" />
+              <input id="silenceMs" type="range" min="400" max="2500" step="50" value="600" />
               <span class="cfg-hint">Mayor duración une frases seguidas; menor duración corta antes.</span>
             </div>
           </div>
@@ -1736,14 +1736,14 @@
         if (cfg.audio_source) els.audioSource.value = cfg.audio_source;
         if (cfg.silence_ms) {
           let silMs = Number(cfg.silence_ms);
-          if ((silMs <= 700 || silMs === 1200 || silMs === 900) && !localStorage.getItem("wlk_migrated_silence_v5")) {
-            silMs = 800;
-            localStorage.setItem("wlk_migrated_silence_v5", "1");
+          if ((silMs === 800 || silMs === 1200 || silMs === 900) && !localStorage.getItem("wlk_migrated_silence_v6")) {
+            silMs = 600;
+            localStorage.setItem("wlk_migrated_silence_v6", "1");
           }
           els.silenceMs.value = String(silMs);
           els.silenceMsVal.textContent = String(silMs);
         } else {
-          localStorage.setItem("wlk_migrated_silence_v5", "1");
+          localStorage.setItem("wlk_migrated_silence_v6", "1");
         }
         if (cfg.context_prompt) els.contextPrompt.value = cfg.context_prompt;
         if (cfg.en_label) els.enLabel.value = cfg.en_label;

@@ -145,6 +145,11 @@ def _test_memory_import_export(tmp_dir: Path) -> None:
     assert lang2 == "en", lang2
     lang3, _ = choose_bilingual_language("Tengo dolor", "Tengo dolor de estómago desde ayer")
     assert lang3 == "es", lang3
+    lang4, _ = choose_bilingual_language(
+        "Whatever possible, an interpreter should sit to the side",
+        "estaría. Whatever possible, an interpreter should sit to the side",
+    )
+    assert lang4 == "en", lang4
 
 
 def _test_groq_model_resolution() -> None:

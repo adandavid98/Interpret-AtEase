@@ -33,7 +33,7 @@ from whisperlivekit.interpreter.model_pack import find_local_zipformer_dir
 from whisperlivekit.interpreter.streaming_stt import BilingualZipformerEngine
 
 logger = logging.getLogger(__name__)
-APP_VERSION = "1.1.1"
+APP_VERSION = "1.1.2"
 _VERSION_CACHE: Dict[str, Any] = {"checked_at": 0.0, "payload": None}
 _VERSION_CACHE_LOCK = threading.Lock()
 
@@ -120,7 +120,7 @@ def _default_config() -> Dict[str, Any]:
         "learning_enabled": True,     # True = anonymized 3-call auto-learning + cache
         "loopback_device_id": None,
         "mic_device_id": None,
-        "silence_ms": 800,
+        "silence_ms": 600,
         "ai_boost_enabled": False,
         "ai_boost_provider": "groq",  # "groq" | "gemini"
         "context_prompt": "",
